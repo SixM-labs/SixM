@@ -9,6 +9,13 @@ may change the protocol and the API.
 
 ### Added
 
+- Ban and allowlist management and a recent server log viewer in `/admin`, with
+  RCON authentication for moderation and log data.
+- Scheduled server restarts with countdowns through `chat`, console controls,
+  and an optional interval that is reapplied on startup.
+- Persistent license bans and optional allowlist enforcement before
+  `playerConnecting`, with moderation commands and `TempBanPlayer` in Lua and
+  JavaScript.
 - Bundled `[system]/oxmysql` resource with asynchronous MySQL, MariaDB, and
   SQLite access, Lua and JavaScript SQL bridge natives, the Lua `MySQL` library,
   and `mysql-async` / `ghmattimysql` aliases. Lua `Await` accepts thenables

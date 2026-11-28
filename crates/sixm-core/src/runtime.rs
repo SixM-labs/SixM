@@ -524,6 +524,20 @@ pub trait ServerHost {
     /// the current script call returns.
     fn drop_player(&self, player: u32, reason: &str, resource: &str);
 
+    /// Temporarily bans the player's verified license and disconnects them
+    /// after the current script call. The server checks the calling resource's
+    /// authorization and determines the expiry.
+    fn temp_ban_player(
+        &self,
+        _player: u32,
+        _reason: &str,
+        _resource: &str,
+    ) -> Result<(), ScriptError> {
+        Err(ScriptError::Runtime(
+            "player bans are unavailable on this server".to_owned(),
+        ))
+    }
+
     /// Creates an entity and returns its id. Ids count up from 1 and are not
     /// reused while the server runs. The entity's state bag exists from now on,
     /// every client is told at once, and `entityCreated` runs with the id.

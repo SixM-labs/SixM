@@ -7,7 +7,7 @@ use sixm_core::{EntityInfo, EntityKind, Host, PlayerInfo, Value};
 const INFO_SCRIPT: &str = r#"
     exports("list", (name) => GetResourceCommands(name));
     exports("info", () => [
-        GetGameName(), GetGameBuildNumber(), GetInstanceId(), typeof IsAceAllowed
+        GetGameName(), GetGameBuildNumber(), GetInstanceId(), typeof IsAceAllowed, typeof TempBanPlayer
     ]);
 "#;
 
@@ -457,6 +457,7 @@ fn resource_commands_and_info_natives_answer_per_side() {
             Value::Int(0),
             instance.clone(),
             Value::from("function"),
+            Value::from("function"),
         ])]
     );
 
@@ -468,6 +469,7 @@ fn resource_commands_and_info_natives_answer_per_side() {
             Value::from("headless"),
             Value::Int(0),
             instance,
+            Value::from("undefined"),
             Value::from("undefined"),
         ])]
     );

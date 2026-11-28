@@ -312,10 +312,10 @@ equivalent / no effect / absent".
 | E2 | done | Gemini | `git log --grep "^E2:"` |
 | E3 | done | Codex | `git log --grep "^E3:"` |
 | E4 | done | Codex | `git log --grep "^E4:"` |
-| F1 | todo | | |
-| F2 | todo | | |
-| F3 | todo | | |
-| F4 | todo | | |
+| F1 | done | Codex | `git log --grep "^F1:"` |
+| F2 | done | Codex | `git log --grep "^F2:"` |
+| F3 | done | Codex | `git log --grep "^F3:"` |
+| F4 | done | Codex | `git log --grep "^F4:"` |
 | G1 | done | Gemini | `git log --grep "^G1:"` |
 | G2 | done | Gemini | `git log --grep "^G2:"` |
 
@@ -508,3 +508,29 @@ what is next, anything surprising.
   client mirrors to receive entity ownership before writing state.
   [PR #29](https://github.com/SixM-labs/SixM/pull/29) is gated on Linux, Windows, and
   MySQL 8.4 CI. Next: `F1` on `feat/fivem-parity-f` from merged `main`.
+- 2026-11-28, Codex, `feat/fivem-parity-f`: Phase E merged as `5684c78`
+  after green Linux, Windows, and MySQL 8.4 CI on PR #29. `F1` adds persistent
+  bans and opt-in allowlisting keyed by the verified client license. It checks
+  moderation before dispatching `playerConnecting` and when admitting a
+  deferred connection. The new commands and ACE-gated Lua/JS `TempBanPlayer`
+  share the store and disconnect affected sessions. Loopback tests cover
+  bans, expiry, restarts, allowlists, damaged data, and native permissions.
+  The kick test also exposed a double poll of the client's reader task, which
+  is now joined exactly once. Next: `F2` (scheduled restarts).
+- 2026-11-28, Codex, `feat/fivem-parity-f`: `F2` adds monotonic restart
+  scheduling with a startup interval, command overrides, and countdowns via
+  the chat contract. The executable stops resources and listeners, replays
+  startup configuration, and moves console input to a fresh server. Tests
+  cover countdown timing and run the executable through a restart and quit.
+  Next: `F3` (`/admin` moderation and log viewer).
+- 2026-11-28, Codex, `feat/fivem-parity-f`: `F3` extends `/admin` with ban and
+  allowlist controls and a bounded server log viewer alongside resmon. The
+  private JSON routes use the RCON password and share its lockout. Integration
+  tests verify authentication, paging, RCON mutations, and log capture limits.
+  Next: `F4` (final checks and Phase F PR).
+- 2026-11-28, Codex, `feat/fivem-parity-f`: `F4` wraps up Phase F. The server
+  guide and README point operators to moderation, scheduled restarts, and
+  the admin panel. Verified the type checks, workspace formatting, strict
+  Clippy, workspace tests, locked fuzz build, and admin JavaScript syntax.
+  Phase F is submitted as one PR against `main`, gated on Linux, Windows, and
+  MySQL 8.4 CI. All implementation checkpoints in section 4 are complete.

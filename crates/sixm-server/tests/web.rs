@@ -9,7 +9,10 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
+use common::Fixture;
 use common::net::{Loopback, Resource};
+use sixm_server::{AdminLogs, ChannelAction, ChannelFilters, Server};
+use tracing_subscriber::layer::{Layer, SubscriberExt};
 
 /// A parsed answer: the status, the head and the body.
 #[derive(Debug)]
@@ -96,6 +99,13 @@ fn post(lb: &Loopback, path: &str, body: &str) -> Reply {
             body.len()
         )
         .into_bytes(),
+    )
+}
+
+fn authenticated_read(lb: &Loopback, method: &str, path: &str, header: &str) -> Reply {
+    send(
+        lb,
+        format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\n{header}\r\n\r\n").into_bytes(),
     )
 }
 
@@ -310,7 +320,7 @@ fn players_json_hides_identifiers_unless_they_are_exposed() {
 
 #[test]
 fn http_can_be_switched_off() {
-    let fx = common::Fixture::new();
+    let fx = Fixture::new();
     fx.server.execute("endpoint_add_udp 127.0.0.1:0");
     fx.server.execute("set sv_httpEnabled false");
     let (sender, _input) = mpsc::channel();
@@ -323,7 +333,7 @@ fn http_can_be_switched_off() {
 fn a_busy_tcp_port_leaves_the_game_running_without_http() {
     let blocker = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
     let port = blocker.local_addr().expect("address").port();
-    let fx = common::Fixture::new();
+    let fx = Fixture::new();
     fx.server
         .execute(&format!("endpoint_add_udp 127.0.0.1:{port}"));
     let (sender, _input) = mpsc::channel();
@@ -451,6 +461,152 @@ fn resmon_json_is_gated_and_reports_running_resources() {
         .expect("app resource in resmon");
     assert!(app["samples"].as_u64().unwrap_or(0) >= 1);
     assert!(app["heap_bytes"].as_u64().unwrap_or(0) > 0);
+}
+
+#[test]
+fn admin_data_uses_rcon_credentials_and_shares_its_lockout() {
+    let lb = started();
+    let paths = ["/admin/moderation.json", "/admin/logs.json"];
+    for path in paths {
+        assert_eq!(get(&lb, path).status, 404);
+    }
+    lb.fx.server.execute("set sv_adminUiEnabled true");
+    for path in paths {
+        assert_eq!(get(&lb, path).status, 403);
+    }
+    lb.fx.server.execute("set rcon_password test-password");
+    assert_eq!(get(&lb, paths[0]).status, 401);
+    assert_eq!(post(&lb, paths[1], "ignored").status, 405);
+    let valid = authenticated_read(&lb, "HEAD", paths[0], "Authorization: Bearer test-password");
+    assert_eq!(valid.status, 200);
+    assert_eq!(valid.body.as_slice(), b"");
+    for path in paths.into_iter().cycle().take(5) {
+        assert_eq!(
+            authenticated_read(&lb, "GET", path, "X-Rcon-Password: incorrect").status,
+            401
+        );
+    }
+    assert_eq!(
+        post(
+            &lb,
+            "/rcon",
+            r#"{"password":"test-password","command":"status"}"#
+        )
+        .status,
+        429
+    );
+}
+
+#[test]
+fn admin_moderation_returns_paginated_records_and_tracks_rcon_changes() {
+    let lb = started();
+    for id in 1..=52 {
+        let license = format!("license:{id:064x}");
+        lb.fx
+            .server
+            .execute(&format!("ban {license} test ban {id}"));
+        lb.fx.server.execute(&format!("allowlist_add {license}"));
+    }
+    lb.fx.server.execute("set sv_allowlistEnabled 1");
+    lb.fx.server.execute("set sv_adminUiEnabled 1");
+    lb.fx.server.execute("set rcon_password test-password");
+    let path = "/admin/moderation.json";
+    let bearer = "Authorization: Bearer test-password";
+    let reply = authenticated_read(&lb, "GET", path, bearer);
+    assert_eq!(reply.status, 200);
+    assert!(
+        reply
+            .head
+            .to_ascii_lowercase()
+            .contains("cache-control: no-store")
+    );
+    let doc: serde_json::Value = serde_json::from_slice(&reply.body).expect("moderation JSON");
+    assert_eq!(doc["allowlist_enabled"], true);
+    assert_eq!(doc["total_bans"], 52);
+    assert_eq!(doc["total_allowlist"], 52);
+    assert_eq!(doc["bans"].as_array().expect("bans").len(), 50);
+    assert_eq!(doc["allowlist"].as_array().expect("allowlist").len(), 50);
+    assert_eq!(doc["bans"][0]["author"], "console");
+    assert!(doc["bans"][0]["expires_at_ms"].is_null());
+
+    let second = authenticated_read(
+        &lb,
+        "GET",
+        &format!("{path}?ban_offset=50&allowlist_offset=51"),
+        bearer,
+    );
+    assert_eq!(second.status, 200);
+    let page: serde_json::Value = serde_json::from_slice(&second.body).expect("page JSON");
+    assert_eq!(page["bans"][0]["reason"], "test ban 51");
+    assert_eq!(
+        page["allowlist"],
+        serde_json::json!([format!("license:{:064x}", 52)])
+    );
+    let head = authenticated_read(&lb, "HEAD", path, bearer);
+    assert_eq!(head.status, 200);
+    assert_eq!(head.body.as_slice(), b"");
+
+    let unban = serde_json::json!({"command": format!("unban license:{:064x}", 1), "password": "test-password"});
+    assert_eq!(post(&lb, "/rcon", &unban.to_string()).status, 200);
+    let reply = authenticated_read(&lb, "GET", path, bearer);
+    let doc: serde_json::Value =
+        serde_json::from_slice(&reply.body).expect("updated moderation JSON");
+    assert_eq!(doc["total_bans"], 51);
+    assert_eq!(doc["bans"][0]["reason"], "test ban 2");
+}
+
+#[test]
+fn admin_logs_capture_only_recent_eligible_events() {
+    let logs = AdminLogs::default();
+    let filters = ChannelFilters::new();
+    let fx = Fixture::with_server(Server::with_admin_logs(filters.clone(), logs.clone()));
+    let lb = Loopback::with_fixture(
+        fx,
+        &[Resource {
+            name: "app",
+            script: APP,
+            exports: &["log"],
+        }],
+    );
+    let subscriber =
+        tracing_subscriber::registry().with(logs.with_filter(filters.tracing_filter()));
+    tracing::subscriber::with_default(subscriber, || {
+        tracing::info!(target: "test::admin", "disabled marker");
+        lb.fx.server.execute("set sv_adminUiEnabled 1");
+        lb.fx.server.execute("set rcon_password test-password");
+        for index in 0..203 {
+            tracing::info!(target: "test::admin", "record {index:03}");
+        }
+        filters.set("test::hidden", ChannelAction::None);
+        tracing::info!(target: "test::hidden", "filtered marker");
+        tracing::warn!(target: "test::admin", "{}", "é".repeat(4096));
+        lb.fx.server.execute("set sv_adminUiEnabled false");
+        tracing::info!(target: "test::admin", "outside capture window");
+        lb.fx.server.execute("set sv_adminUiEnabled true");
+    });
+    let reply = authenticated_read(
+        &lb,
+        "GET",
+        "/admin/logs.json",
+        "X-Rcon-Password: test-password",
+    );
+    assert_eq!(reply.status, 200);
+    assert!(!reply.text().contains("test-password"));
+    let doc: serde_json::Value = serde_json::from_slice(&reply.body).expect("logs JSON");
+    let records = doc["logs"].as_array().expect("log records");
+    assert_eq!(records.len(), 200);
+    assert_eq!(records[0]["message"], "record 004");
+    assert_eq!(records[198]["message"], "record 202");
+    assert_eq!(records[199]["target"], "test::admin");
+    assert!(
+        records[199]["level"]
+            .as_str()
+            .expect("level")
+            .eq_ignore_ascii_case("warn")
+    );
+    assert!(records[199]["timestamp_ms"].as_u64().expect("timestamp") > 0);
+    let message = records[199]["message"].as_str().expect("message");
+    assert!(message.starts_with('é') && message.len() <= 4096);
 }
 
 #[test]

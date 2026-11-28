@@ -1863,6 +1863,7 @@ version = "0.2.1"
 dependencies = [
  "ctrlc",
  "ring",
+ "serde",
  "serde_json",
  "sixm-client",
  "sixm-core",

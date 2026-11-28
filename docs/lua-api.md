@@ -515,6 +515,7 @@ plain names, because every write is batched (see below).
 | `GetNumPlayerTokens` | `GetNumPlayerTokens(player)`. Returns the number of client identity tokens (`1` for a connected player, `0` when unknown). |
 | `GetPlayerToken` | `GetPlayerToken(player, index)`. Returns the token at 0-based `index` (`0:<fingerprint>`), or `nil`. |
 | `DropPlayer` | `DropPlayer(player [, reason])`. Disconnects the player after the current call. The default reason is `Dropped by server`. |
+| `TempBanPlayer` | `TempBanPlayer(player, reason)`. Temporarily bans the player's `license` and disconnects them after the current call. Requires `command.ban` for the calling resource. The ban lasts `sixm_tempBanSeconds`. |
 | `IsAceAllowed` | `IsAceAllowed(object)`. Returns whether the calling resource, as the principal `resource.<name>`, may use `object`. |
 | `IsPlayerAceAllowed` | `IsPlayerAceAllowed(player, object)`. Returns whether the player may use `object`, as the principal `player.<id>` with the identifiers it has. `false` for an id that is not connected. See [server.md](server.md#permissions). |
 | `IsPrincipalAceAllowed` | `IsPrincipalAceAllowed(principal, object)`. Returns whether the principal, such as `group.admin`, may use `object`. Names are case-insensitive. |

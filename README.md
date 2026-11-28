@@ -108,6 +108,13 @@ The console accepts built-in management commands (`start`, `stop`, `restart`,
 network load; see [Load testing](docs/server.md#load-testing) and
 [Built-in commands](docs/server.md#built-in-commands).
 
+Operators can persist license bans and allowlist entries, announce scheduled
+server restarts through chat, and manage moderation from the optional `/admin`
+panel alongside the resource monitor and recent logs. See
+[Moderation](docs/server.md#moderation),
+[Scheduled restarts](docs/server.md#scheduled-restarts), and
+[HTTP endpoints](docs/server.md#http-endpoints).
+
 A test client can connect while the example server runs:
 
 ```sh

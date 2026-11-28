@@ -114,6 +114,11 @@ same name is never reached.
 | `players` | Lists connected players with their id, name, `license` identifier and endpoint. |
 | `status` | Prints the server name, running/installed resource counts, connected/max player counts, and each connected player's id, name, ping, identifiers, and endpoint. |
 | `clientkick <id> [reason]` | Kicks connected player `<id>` with `[reason]` (default `Kicked from server`). Reports `clientDropReason` `1` (with the calling resource name) when invoked by a resource and `2` when invoked by the console or a player. |
+| `ban <id\|license> [--for <seconds>] [reason]` | Bans a verified player license and disconnects any currently connected players using it. With no duration, the ban is permanent. |
+| `unban <license>` | Removes the ban for a verified player license. |
+| `banlist` | Lists current bans with the license, expiry, reason, and author. |
+| `allowlist_add <license>` | Adds a verified player license to the persistent allowlist. |
+| `allowlist_remove <license>` | Removes a verified player license from the allowlist. |
 | `say <text>` | Sends a chat message (up to 256 bytes after trimming and replacing control characters with spaces) as `Console` (for console or resource callers) or the calling player's name. When `chat` is started, dispatches local cancelable `chatMessage(player, author, message)` and broadcasts `chat:addMessage`; otherwise logs the message. |
 | `entities` | Lists every entity with its id, kind, model hash, position and heading. |
 | `state [bag]` | Without a name, lists the state bags. With a name, prints the bag's keys and values. Replicated keys are marked. |
@@ -130,6 +135,9 @@ same name is never reached.
 | `con_removeChannelFilter <channel>` | Removes the console channel filter matching `<channel>` (case-insensitive). |
 | `help` | Lists the built-in commands and the script commands. Restricted commands are marked. |
 | `quit [reason]` | Asks the server to stop. The reason is written to the log. |
+| `schedule_restart <seconds>` | Schedules a server restart in 1 to 604800 seconds, replacing any pending restart. |
+| `cancel_restart` | Cancels the pending server restart. |
+| `restart_status` | Shows the time remaining until the next server restart. |
 | `add_ace <principal> <object> <allow\|deny>` | Sets the entry of a principal for an object. An earlier entry for the same pair is replaced. See [Permissions](#permissions). |
 | `remove_ace <principal> <object> <allow\|deny>` | Removes that entry, if it has that permission. |
 | `add_principal <child> <parent>` | Makes `child` inherit from `parent`. |
@@ -301,6 +309,10 @@ Convar names are case-insensitive. Scripts read them with `GetConvar` and
 | `sixm_dbMaxRows` | `10000` | Console-only. Maximum rows materialized per result set, clamped to 1 to 100000. |
 | `sixm_dbMaxResultBytes` | `16777216` | Console-only. Maximum materialized result payload in bytes, clamped to 65536 to 67108864. |
 | `sixm_dbSlowQueryWarnMs` | `200` | Console-only. Slow-query warning threshold in milliseconds, clamped to 0 to 300000. `0` disables warnings. |
+| `sixm_moderationPath` | `cache/moderation` | Console-only. Folder for bans and allowlist entries, selected when the moderation store opens. |
+| `sv_allowlistEnabled` | `false` | Console-only. `true` or `1` admits only licenses on the allowlist. |
+| `sixm_tempBanSeconds` | `3600` | Console-only. Duration of `TempBanPlayer` bans, clamped to 1 to 2592000 seconds. |
+| `sixm_restartIntervalMinutes` | `0` | Console-only. Schedules a restart after this many minutes, clamped to 0 to 10080. `0` disables the schedule. |
 
 Any other convar can be set with `set`, `sets` or `setr`, or with the Lua
 setters, and read by scripts. Script convar writes (`SetConvar*`) are bounded to
@@ -311,8 +323,8 @@ setters, and read by scripts. Script convar writes (`SetConvar*`) are bounded to
 `sv_metricsEnabled`, `sv_adminUiEnabled`, `sv_masterUrl`,
 `sv_heartbeatInterval`, `sv_stateBagStrictMode`, `sv_proxyIPRanges`,
 `sv_prometheusBasicAuthUser`, `sv_prometheusBasicAuthPassword`, and the SQL
-settings above) cannot be modified by scripts or remote players. Use `set`
-for the SQL settings.
+moderation, and restart settings above) cannot be modified by scripts or remote
+players. Use `set` for these settings.
 
 ### Kinds of convar
 
@@ -440,8 +452,10 @@ connection carries one request and is closed after its answer.
 | `/dynamic.json` | JSON: `hostname`, `clients`, `maxclients` and `server`. |
 | `/healthz` | JSON readiness/liveness summary: `{"ok":true,"resources":<count>,"players":<count>}`. |
 | `/metrics` | Prometheus text exposition (`0.0.4`) when `sv_metricsEnabled` is `true` or `1` (`404` otherwise, `401` when `sv_prometheusBasicAuthUser`/`sv_prometheusBasicAuthPassword` are configured and credentials fail). Exposes `sixm_players_connected`, `sixm_players_max`, `sixm_resources_running`, `sixm_entities_total`, `sixm_tick_duration_ms` (`avg`, `p50`, `p99`, `max`), `sixm_net_rx_bytes_total`, and `sixm_net_tx_bytes_total`. |
-| `/admin` | Self-contained HTML admin UI when `sv_adminUiEnabled` is `true` or `1` and `rcon_password` is set (`404` when disabled, `403` when `rcon_password` is unset). Includes a live `resmon` table and authenticates commands against `POST /rcon`. |
+| `/admin` | Self-contained HTML admin UI when `sv_adminUiEnabled` is `true` or `1` and `rcon_password` is set (`404` when disabled, `403` when `rcon_password` is unset). Includes live `resmon`, bans, allowlist controls, and a server log viewer. |
 | `/resmon.json` | Live per-resource monitor snapshot (`hitch_warning_ms` and per-resource `samples`, `avg_tick_ms`, `max_tick_ms`, `last_tick_ms`, `heap_bytes`, `window_events`, `total_events`), gated identically to `/admin`. |
+| `/admin/moderation.json` | Active bans and allowlist entries, sorted by license, up to 50 records per list. Use `ban_offset` and `allowlist_offset` to page independently. Requires the RCON password. |
+| `/admin/logs.json` | Up to 200 recent server log events with Unix epoch milliseconds, level, target, and message. Requires the RCON password. |
 | `/rcon` | [`POST /rcon`](#remote-console) executes one authenticated console command and returns its output as JSON. |
 | `/<resource>/...` | The `SetHttpHandler` function of that resource, if it has one. See [HTTP handlers](lua-api.md#http-handlers-server-only). |
 
@@ -470,6 +484,13 @@ Authenticated requests run with full console permissions. The listener uses
 plain HTTP, so use a private connection or put a TLS reverse proxy in front of
 it and restrict direct access to the HTTP listener.
 
+Enter the RCON password in `/admin` to load moderation and logs and run console
+commands. The moderation and log routes accept `Authorization: Bearer <password>`
+or `X-Rcon-Password: <password>` and share the RCON authentication lockout.
+The log viewer captures events while `sv_adminUiEnabled` is on and follows
+`RUST_LOG` and console channel filters. Its in-memory buffer lasts for the
+process, including scheduled server restarts.
+
 Send `POST /rcon` with a JSON body such as `{"command":"help","password":"<password>"}`.
 `Authorization: Bearer <password>` and
 `X-Rcon-Password: <password>` also accept either a JSON body with `command` or
@@ -482,6 +503,28 @@ failures from the same resolved client IP (TCP peer IP, or forwarded IP when
 `sv_proxyIPRanges` trusts the proxy), it returns `429` until 30 seconds have
 elapsed since the first failure. Without `sv_proxyIPRanges`, clients sharing a
 reverse proxy's connection address share that limit.
+
+## Moderation
+
+Moderation keys are verified `license:<fingerprint>` identifiers. Use `players`
+to find the license for a connected player. Bans and allowlist entries persist
+under `sixm_moderationPath` and are checked before `playerConnecting` handlers
+run and again when deferred players are admitted. A license identifies a client
+certificate. A different certificate has its own license. Changes take effect
+immediately and are written in the background. A graceful shutdown flushes
+pending writes. The server refuses admission
+if the moderation files cannot be loaded. A ban takes precedence over allowlist membership. When the allowlist is
+enabled, an empty list admits no players. Use `allowlist_add <license>` in the
+server console to add entries before enabling it.
+
+For example, `ban 7 --for 3600 Unwanted chat spam` bans player 7's license for
+one hour. Timed bans accept 1 to 2592000 seconds. `ban 7 Unwanted chat spam`
+applies a permanent ban. `banlist` lists the license for use with `unban` and
+shows expiration as Unix epoch milliseconds or `permanent`. Console and RCON can use the moderation
+commands. Players and script commands need the corresponding `command.*`
+ACE. Lua and JavaScript resources with `command.ban` can use
+`TempBanPlayer(player, reason)`. A temporary ban stores the resource as its
+author.
 
 ## Players
 
@@ -504,6 +547,21 @@ reverse proxy's connection address share that limit.
   with a burst of `2×` the limit = `120`; `0` disables). Events exceeding the
   bucket are dropped and logged with a rate-limited warning (at most once every
   5 seconds per player).
+
+## Scheduled restarts
+
+Use `schedule_restart <seconds>` from the server console or RCON for a one-time
+restart. For repeated restarts, set `sixm_restartIntervalMinutes` in `server.cfg`
+or in the startup arguments. Changing the interval or scheduling a one-time
+restart replaces the current deadline. `cancel_restart` clears the current
+deadline and `restart_status` reports it.
+
+The server announces the remaining time through the `chat` resource as the
+deadline approaches. When `chat` is stopped, countdowns go to the server log.
+The server shuts down resources, flushes persistent data, and closes connections
+before starting a fresh session in the same process. It replays its original
+startup commands, including `exec server.cfg` if it was selected at startup.
+Using `quit` or Ctrl+C stops the process.
 
 ## Quitting
 

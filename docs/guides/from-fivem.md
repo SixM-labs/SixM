@@ -231,8 +231,8 @@ map/gametype resources; `chat` can start alongside them.
 - **Built-in HTTP endpoints:** `/info.json`, `/players.json`, `/dynamic.json`,
   `/healthz`, `/metrics` (opt-in via `sv_metricsEnabled`, optionally
   protected with `sv_prometheusBasicAuthUser`/`sv_prometheusBasicAuthPassword`),
-  `/admin` (opt-in self-contained web admin UI with live `resmon` when
-  `sv_adminUiEnabled` is enabled and `rcon_password` is configured), and
+  `/admin` (opt-in web admin UI with live `resmon`, license moderation, and
+  recent server logs when `sv_adminUiEnabled` is enabled and `rcon_password` is configured), and
   `/resmon.json` (opt-in live per-resource metrics, gated identically to `/admin`) are
   served on the TCP port of `endpoint_add_udp` (unless `sv_httpEnabled` is
   `false`).
@@ -452,6 +452,14 @@ and frame hitches. See
 [Remote console](../server.md#remote-console),
 [Built-in commands](../server.md#built-in-commands), and
 [Frame profiling](../server.md#frame-profiling).
+
+SixM's [moderation commands](../server.md#moderation) keep bans and allowlist
+entries in the server's moderation store. They key on the SixM `license`
+derived from the client certificate. Use `players` to get the current license
+when moving a moderation list from another server or identity system.
+The `schedule_restart`, `cancel_restart`, and `restart_status` commands and
+`sixm_restartIntervalMinutes` convar provide [scheduled restarts](../server.md#scheduled-restarts)
+with countdowns through `chat`.
 
 ### 8. Inbound event and state bag rate limits
 

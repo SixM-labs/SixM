@@ -15,7 +15,7 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use ring::digest::{SHA256, digest};
+use ring::digest::{Digest, SHA256, digest};
 use serde_json::{Map, Value as Json, json};
 use sixm_core::{FuncRef, Host, ResourceName, ScriptError, WebReply, WebRequest, WebResponse};
 use sixm_net::{WebExchange, WebResponder};
@@ -27,6 +27,7 @@ use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 use crate::commands::{self, CommandContext, CommandSource};
 use crate::filters::ChannelFilters;
 use crate::manager::ResourceManager;
+use crate::moderation::license_key;
 use crate::perf::format_millis;
 
 /// Largest response body a handler may build. Beyond it the response fails with `500`.
@@ -147,6 +148,11 @@ impl ResourceManager {
         let WebExchange { request, responder } = exchange;
         if request.path == "/rcon" {
             let response = self.handle_rcon(&request, responder.client_ip());
+            responder.respond(response);
+            return;
+        }
+        if request.path == "/admin/moderation.json" || request.path == "/admin/logs.json" {
+            let response = self.handle_admin_data(&request, responder.client_ip());
             responder.respond(response);
             return;
         }
@@ -297,6 +303,80 @@ impl ResourceManager {
             "/admin" => Some(self.handle_admin(request)),
             "/resmon.json" => Some(self.handle_resmon(request)),
             _ => None,
+        }
+    }
+
+    fn handle_admin_data(&self, request: &WebRequest, client_ip: IpAddr) -> WebResponse {
+        let convars = self.convars.borrow();
+        if !convars.admin_ui_enabled() {
+            return admin_no_store(text(404, "Not Found"));
+        }
+        let Some(expected) = convars.rcon_password() else {
+            return admin_no_store(text(
+                403,
+                "Admin UI requires rcon_password to be configured",
+            ));
+        };
+        if !is_get_or_head(&request.method) {
+            return admin_no_store(method_not_allowed("GET, HEAD"));
+        }
+        let now = Instant::now();
+        if self.web.rcon_guard.borrow_mut().is_locked(client_ip, now) {
+            return admin_no_store(text(429, "Too many failed RCON attempts"));
+        }
+        let Some(supplied) = rcon_password_header(request) else {
+            return admin_no_store(text(401, "Unauthorized"));
+        };
+        if !self.verify_rcon_password(expected, supplied, client_ip, now) {
+            return admin_no_store(text(401, "Unauthorized"));
+        }
+        drop(convars);
+        match request.path.as_str() {
+            "/admin/moderation.json" => self.handle_admin_moderation(request),
+            "/admin/logs.json" => {
+                let body = serde_json::to_vec(&json!({ "logs": self.admin_logs().snapshot() }))
+                    .unwrap_or_default();
+                admin_json(body)
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    fn handle_admin_moderation(&self, request: &WebRequest) -> WebResponse {
+        let Some((ban_offset, allowlist_offset)) = parse_admin_offsets(&request.query) else {
+            return admin_no_store(text(400, "Invalid pagination offset"));
+        };
+        let allowlist_enabled = self.convars.borrow().allowlist_enabled();
+        let data = self.read_moderation(|store| {
+            let bans = store.active_bans();
+            let allowlist = store.allowlist_entries();
+            let total_bans = bans.len();
+            let total_allowlist = allowlist.len();
+            let bans: Vec<Json> = bans
+                .into_iter()
+                .skip(ban_offset)
+                .take(50)
+                .map(|(id, ban)| {
+                    json!({
+                        "license": license_key(id), "reason": ban.reason, "author": ban.author,
+                        "expires_at_ms": ban.expires_at_ms,
+                    })
+                })
+                .collect();
+            let allowlist: Vec<String> = allowlist
+                .into_iter()
+                .skip(allowlist_offset)
+                .take(50)
+                .map(license_key)
+                .collect();
+            json!({
+                "allowlist_enabled": allowlist_enabled, "bans": bans, "total_bans": total_bans,
+                "allowlist": allowlist, "total_allowlist": total_allowlist,
+            })
+        });
+        match data {
+            Some(data) => admin_json(serde_json::to_vec(&data).unwrap_or_default()),
+            None => admin_no_store(text(503, "Moderation data is unavailable")),
         }
     }
 
@@ -563,17 +643,11 @@ impl ResourceManager {
                 "Expected JSON {command, password} or auth header + command",
             );
         };
-        let supplied = digest(&SHA256, supplied.as_bytes());
-        if !bool::from(expected.as_ref().ct_eq(supplied.as_ref())) {
+        if !self.verify_rcon_password(expected, &supplied, client_ip, now) {
             tracing::debug!("rejected unauthorized RCON attempt from ip:{client_ip}");
-            self.web
-                .rcon_guard
-                .borrow_mut()
-                .record_failure(client_ip, now);
             return text(401, "Unauthorized");
         }
         drop(convars);
-        self.web.rcon_guard.borrow_mut().reset(client_ip);
 
         let output = capture_logs(self.channel_filters(), || {
             commands::run_line(self, &command, &CommandContext::new(CommandSource::Console));
@@ -589,34 +663,48 @@ impl ResourceManager {
             body,
         }
     }
+
+    fn verify_rcon_password(
+        &self,
+        expected: &Digest,
+        password: &str,
+        ip: IpAddr,
+        now: Instant,
+    ) -> bool {
+        let supplied = digest(&SHA256, password.as_bytes());
+        let valid = bool::from(expected.as_ref().ct_eq(supplied.as_ref()));
+        let mut guard = self.web.rcon_guard.borrow_mut();
+        if valid {
+            guard.reset(ip);
+        } else {
+            guard.record_failure(ip, now);
+        }
+        valid
+    }
+}
+
+fn rcon_password_header(request: &WebRequest) -> Option<&str> {
+    request.headers.iter().find_map(|(k, v)| match k.as_str() {
+        "x-rcon-password" => Some(v.as_str()),
+        "authorization" => v
+            .strip_prefix("Bearer ")
+            .or_else(|| v.strip_prefix("bearer ")),
+        _ => None,
+    })
 }
 
 fn parse_rcon_payload(request: &WebRequest) -> Option<(String, String)> {
-    let header_pw = request
-        .headers
-        .iter()
-        .find_map(|(k, v)| match k.as_str() {
-            "x-rcon-password" => Some(v.as_str()),
-            "authorization" => v
-                .strip_prefix("Bearer ")
-                .or_else(|| v.strip_prefix("bearer ")),
-            _ => None,
-        })
-        .map(str::to_owned);
+    let header_pw = rcon_password_header(request);
 
     if let Ok(Json::Object(map)) = serde_json::from_slice::<Json>(&request.body) {
         let command = map.get("command").and_then(Json::as_str)?.trim().to_owned();
-        let password = map
-            .get("password")
-            .and_then(Json::as_str)
-            .map(str::to_owned)
-            .or(header_pw)?;
-        return (!command.is_empty()).then_some((password, command));
+        let password = map.get("password").and_then(Json::as_str).or(header_pw)?;
+        return (!command.is_empty()).then(|| (password.to_owned(), command));
     }
 
     let password = header_pw?;
     let command = std::str::from_utf8(&request.body).ok()?.trim().to_owned();
-    (!command.is_empty()).then_some((password, command))
+    (!command.is_empty()).then(|| (password.to_owned(), command))
 }
 
 struct LogCollector(Arc<Mutex<Vec<String>>>);
@@ -683,6 +771,42 @@ fn text(status: u16, message: &str) -> WebResponse {
 
 fn is_get_or_head(method: &str) -> bool {
     method == "GET" || method == "HEAD"
+}
+
+fn parse_admin_offsets(query: &str) -> Option<(usize, usize)> {
+    let mut ban_offset = 0;
+    let mut allowlist_offset = 0;
+    for pair in query.split('&').filter(|pair| !pair.is_empty()) {
+        let (key, value) = pair.split_once('=')?;
+        let offset = value.parse::<usize>().ok()?;
+        match key {
+            "ban_offset" => ban_offset = offset,
+            "allowlist_offset" => allowlist_offset = offset,
+            _ => {}
+        }
+    }
+    Some((ban_offset, allowlist_offset))
+}
+
+fn admin_json(body: Vec<u8>) -> WebResponse {
+    WebResponse {
+        status: 200,
+        headers: vec![
+            ("content-type".to_owned(), "application/json".to_owned()),
+            ("cache-control".to_owned(), "no-store".to_owned()),
+        ],
+        body,
+    }
+}
+
+fn admin_no_store(mut response: WebResponse) -> WebResponse {
+    response
+        .headers
+        .retain(|(name, _)| !name.eq_ignore_ascii_case("cache-control"));
+    response
+        .headers
+        .push(("cache-control".to_owned(), "no-store".to_owned()));
+    response
 }
 
 fn method_not_allowed(allow: &str) -> WebResponse {

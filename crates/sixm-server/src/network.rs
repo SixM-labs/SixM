@@ -119,6 +119,8 @@ pub(crate) struct Player {
     pub(crate) endpoint: SocketAddr,
     /// The connection the player came in on.
     connection: ConnectionId,
+    /// Fingerprint of the certificate verified during the QUIC handshake.
+    fingerprint: Fingerprint,
     /// `license:<fingerprint>` and `ip:<address>`, in that order.
     identifiers: Vec<String>,
     /// The identifiers as access control principals, `identifier.<identifier>`,
@@ -168,6 +170,7 @@ impl Player {
             name: name.to_owned(),
             endpoint,
             connection,
+            fingerprint,
             identifiers,
             principals,
             admitted: false,
@@ -363,6 +366,7 @@ impl ResourceManager {
                 "endpoint_add_udp `{endpoint}` is not an ip:port address"
             ))
         })?;
+        self.initialize_moderation();
         let config = ServerConfig {
             bind,
             server_name,
@@ -514,6 +518,10 @@ impl ResourceManager {
         endpoint: SocketAddr,
         fingerprint: Fingerprint,
     ) {
+        if let Some(reason) = self.moderation_denial(fingerprint) {
+            self.refuse(connection, name, endpoint, &reason);
+            return;
+        }
         let allocated = self.network.players.borrow_mut().allocate();
         let Some(id) = allocated else {
             self.refuse(connection, name, endpoint, FULL_REASON);
@@ -794,8 +802,13 @@ impl ResourceManager {
             .players
             .borrow()
             .get(id)
-            .is_some_and(|player| !player.admitted && player.deferral.is_none());
-        if !undecided {
+            .filter(|player| !player.admitted && player.deferral.is_none())
+            .map(|player| player.fingerprint);
+        let Some(fingerprint) = undecided else {
+            return;
+        };
+        if let Some(reason) = self.moderation_denial(fingerprint) {
+            self.refuse_pending(id, &reason);
             return;
         }
         let full =
@@ -1243,6 +1256,30 @@ impl ResourceManager {
             .pending_drops
             .borrow_mut()
             .push((player, reason.to_owned(), origin));
+    }
+
+    pub(crate) fn player_fingerprint(&self, id: u32) -> Option<Fingerprint> {
+        self.network
+            .players
+            .borrow()
+            .get(id)
+            .map(|player| player.fingerprint)
+    }
+
+    /// Revokes both admitted and deferred connections using this verified license.
+    pub(crate) fn drop_license(&self, fingerprint: Fingerprint, reason: &str, origin: &DropOrigin) {
+        for (&id, player) in &self.network.players.borrow().by_id {
+            if player.fingerprint == fingerprint {
+                if player.admitted {
+                    self.queue_drop(id, reason, origin.clone());
+                } else {
+                    self.network
+                        .deferral_calls
+                        .borrow_mut()
+                        .push((id, DeferralCall::Done(Some(reason.to_owned()))));
+                }
+            }
+        }
     }
 
     /// Kicks every player queued by [`queue_drop`](Self::queue_drop). A kick

@@ -42,7 +42,7 @@ const PLAYER_EVENT_RATE_LIMIT: &str = "sv_playerEventRateLimit";
 /// Whether `GET /metrics` exposes Prometheus metrics. Off unless set to `true` or `1`.
 const METRICS_ENABLED: &str = "sv_metricsEnabled";
 /// Whether `GET /admin` serves the built-in admin UI (also requires `rcon_password`).
-const ADMIN_UI_ENABLED: &str = "sv_adminUiEnabled";
+pub(crate) const ADMIN_UI_ENABLED: &str = "sv_adminUiEnabled";
 /// Optional HTTP(S) URL for periodic master-server discovery heartbeats.
 const MASTER_URL: &str = "sv_masterUrl";
 /// Interval in seconds between master-server heartbeats (default `30`, `10..=3600`).
@@ -73,10 +73,16 @@ const SQL_TUNING_CONVARS: [&str; 5] = [
     DB_MAX_RESULT_BYTES,
     DB_SLOW_QUERY_WARN_MS,
 ];
+const MODERATION_PATH: &str = "sixm_moderationpath";
+const ALLOWLIST_ENABLED: &str = "sv_allowlistenabled";
+const TEMP_BAN_SECONDS: &str = "sixm_tempbanseconds";
+pub(crate) const RESTART_INTERVAL_MINUTES: &str = "sixm_restartIntervalMinutes";
+const MODERATION_CONVARS: [&str; 3] = [MODERATION_PATH, ALLOWLIST_ENABLED, TEMP_BAN_SECONDS];
+pub(crate) const MAX_BAN_SECONDS: u64 = 30 * 24 * 60 * 60;
 
 /// Security-critical and bootstrap convars writable only from the server
 /// console or `server.cfg`.
-const CONSOLE_ONLY_CONVARS: [&str; 18] = [
+const CONSOLE_ONLY_CONVARS: [&str; 19] = [
     RCON_PASSWORD,
     HTTP_ALLOW_PRIVATE,
     HTTP_ENABLED,
@@ -95,6 +101,7 @@ const CONSOLE_ONLY_CONVARS: [&str; 18] = [
     PROMETHEUS_BASIC_AUTH_USER,
     PROMETHEUS_BASIC_AUTH_PASSWORD,
     MYSQL_CONNECTION_STRING,
+    RESTART_INTERVAL_MINUTES,
 ];
 /// Convar naming how many seconds a resource's HTTP handler may take to
 /// complete its response.
@@ -266,6 +273,10 @@ impl Convars {
         ] {
             convars.set(name, &value, ConvarKind::Plain);
         }
+        convars.set(MODERATION_PATH, "cache/moderation", ConvarKind::Plain);
+        convars.set(ALLOWLIST_ENABLED, "false", ConvarKind::Plain);
+        convars.set(TEMP_BAN_SECONDS, "3600", ConvarKind::Plain);
+        convars.set(RESTART_INTERVAL_MINUTES, "0", ConvarKind::Plain);
         convars
     }
 
@@ -290,12 +301,56 @@ impl Convars {
             .iter()
             .any(|protected| name.eq_ignore_ascii_case(protected))
             || Self::is_sql_tuning(name)
+            || Self::is_moderation_setting(name)
     }
 
     pub(crate) fn is_sql_tuning(name: &str) -> bool {
         SQL_TUNING_CONVARS
             .iter()
             .any(|setting| name.eq_ignore_ascii_case(setting))
+    }
+
+    pub(crate) fn is_moderation_setting(name: &str) -> bool {
+        MODERATION_CONVARS
+            .iter()
+            .any(|setting| name.eq_ignore_ascii_case(setting))
+    }
+
+    /// Configured periodic restart interval, clamped to seven days.
+    pub(crate) fn restart_interval_minutes(&self) -> u64 {
+        self.get(RESTART_INTERVAL_MINUTES)
+            .and_then(|value| value.parse::<i64>().ok())
+            .unwrap_or(0)
+            .clamp(0, 10_080)
+            .unsigned_abs()
+    }
+
+    pub(crate) fn moderation_path(&self) -> PathBuf {
+        self.values
+            .get(MODERATION_PATH)
+            .map(|entry| entry.value.trim())
+            .filter(|value| !value.is_empty())
+            .unwrap_or("cache/moderation")
+            .into()
+    }
+
+    pub(crate) fn allowlist_enabled(&self) -> bool {
+        self.values.get(ALLOWLIST_ENABLED).is_some_and(|entry| {
+            let value = entry.value.trim();
+            value == "1" || value.eq_ignore_ascii_case("true")
+        })
+    }
+
+    pub(crate) fn temp_ban_duration(&self) -> Duration {
+        let seconds = self
+            .values
+            .get(TEMP_BAN_SECONDS)
+            .and_then(|entry| entry.value.trim().parse::<i64>().ok())
+            .unwrap_or(3600)
+            .max(1)
+            .unsigned_abs()
+            .min(MAX_BAN_SECONDS);
+        Duration::from_secs(seconds)
     }
 
     /// Database settings parsed only when an operator changes a setting.
@@ -750,6 +805,21 @@ fn encode_base64(input: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restart_interval_defaults_clamps_and_is_console_only() {
+        let mut convars = Convars::new();
+        assert_eq!(convars.restart_interval_minutes(), 0);
+        assert!(Convars::is_console_only(RESTART_INTERVAL_MINUTES));
+        assert_eq!(
+            convars.kind(RESTART_INTERVAL_MINUTES),
+            Some(ConvarKind::Plain)
+        );
+        for (value, expected) in [("5", 5), ("-1", 0), ("20000", 10_080), ("bad", 0)] {
+            convars.set(RESTART_INTERVAL_MINUTES, value, ConvarKind::Plain);
+            assert_eq!(convars.restart_interval_minutes(), expected, "{value}");
+        }
+    }
 
     #[test]
     fn http_workers_default_clamp_and_fall_back() {

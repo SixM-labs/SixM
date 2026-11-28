@@ -6,12 +6,13 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, IsTerminal};
 use std::path::Path;
 use std::process::ExitCode;
-use std::sync::{Mutex, mpsc};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value as Json};
 use sixm_server::{
-    ChannelFilters, CliInvocation, CliOptions, Input, Server, parse_cli, spawn_stdin_reader,
+    AdminLogs, ChannelFilters, CliInvocation, CliOptions, Input, Server, parse_cli,
+    spawn_stdin_reader_with,
 };
 use tracing::field::{Field, Visit};
 use tracing::{Event, Subscriber, error, warn};
@@ -54,7 +55,8 @@ fn main() -> ExitCode {
     };
 
     let filters = ChannelFilters::new();
-    init_logging(&options, &filters);
+    let logs = AdminLogs::default();
+    init_logging(&options, &filters, &logs);
 
     if commands.is_empty() {
         if Path::new("server.cfg").is_file() {
@@ -64,32 +66,60 @@ fn main() -> ExitCode {
         }
     }
 
-    let (sender, input) = mpsc::channel();
-    if let Err(err) = spawn_stdin_reader(sender.clone()) {
+    let (mut sender, mut input) = mpsc::channel();
+    let control = Arc::new(Mutex::new(sender.clone()));
+    let console = Arc::clone(&control);
+    if let Err(err) = spawn_stdin_reader_with(move |line| {
+        console
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .send(Input::Line(line))
+            .is_ok()
+    }) {
         error!("cannot read the console: {err}");
     }
-    let interrupt = sender.clone();
+    let interrupt = Arc::clone(&control);
     if let Err(err) = ctrlc::set_handler(move || {
-        let _ = interrupt.send(Input::Quit("interrupted".to_owned()));
+        let _ = interrupt
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .send(Input::Quit("interrupted".to_owned()));
     }) {
         error!("cannot install the Ctrl+C handler: {err}");
         return ExitCode::FAILURE;
     }
 
-    let server = Server::with_channel_filters(filters);
-    if options.watch {
-        server.set_watch(true);
+    loop {
+        let server = Server::with_admin_logs(filters.clone(), logs.clone());
+        if options.watch {
+            server.set_watch(true);
+        }
+        for command in &commands {
+            server.execute_words(command);
+        }
+        server.run(&sender, &input);
+        if !server.restart_requested() {
+            return ExitCode::SUCCESS;
+        }
+
+        // The old listeners have stopped. Keep pending console and interrupt
+        // input in order and give the next server a fresh network event queue.
+        let (next_sender, next_input) = mpsc::channel();
+        let mut destination = control.lock().unwrap_or_else(PoisonError::into_inner);
+        for message in input.try_iter() {
+            if matches!(message, Input::Line(_) | Input::Quit(_)) {
+                let _ = next_sender.send(message);
+            }
+        }
+        *destination = next_sender.clone();
+        sender = next_sender;
+        input = next_input;
     }
-    for command in &commands {
-        server.execute_words(command);
-    }
-    server.run(&sender, &input);
-    ExitCode::SUCCESS
 }
 
 /// Logs to standard output (and optionally a log file) with `RUST_LOG` as the
 /// filter, defaulting to `info`.
-fn init_logging(options: &CliOptions, filters: &ChannelFilters) {
+fn init_logging(options: &CliOptions, filters: &ChannelFilters, logs: &AdminLogs) {
     let env_filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
 
     let stdout_layer = build_layer(options.log_json, io::stdout().is_terminal(), io::stdout)
@@ -125,6 +155,7 @@ fn init_logging(options: &CliOptions, filters: &ChannelFilters) {
         .with(env_filter)
         .with(stdout_layer)
         .with(file_layer)
+        .with(logs.clone().with_filter(filters.tracing_filter()))
         .try_init();
 }
 

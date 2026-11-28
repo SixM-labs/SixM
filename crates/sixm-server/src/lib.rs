@@ -5,6 +5,7 @@
 //! [`Server::run`]. Everything else is usable from tests without a process.
 
 mod access;
+mod admin_logs;
 mod buckets;
 mod client_entities;
 mod commands;
@@ -16,10 +17,12 @@ mod filters;
 mod host_functions;
 mod http;
 mod manager;
+mod moderation;
 mod network;
 mod perf;
 mod profiler;
 mod resource_files;
+mod restart;
 mod scope;
 mod server;
 mod sql;
@@ -27,10 +30,11 @@ mod state;
 mod watch;
 mod web;
 
+pub use admin_logs::AdminLogs;
 pub use config::{
     ArgError, CliInvocation, CliOptions, Invocation, TokenError, parse_args, parse_cli, tokenize,
 };
-pub use console::spawn_stdin_reader;
+pub use console::{spawn_stdin_reader, spawn_stdin_reader_with};
 pub use filters::{ChannelAction, ChannelFilters, ChannelTracingFilter};
 pub use manager::{ManagerError, ResourceManager};
 pub use server::{Input, Server};
