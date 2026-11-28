@@ -1,5 +1,8 @@
 # SixM inventory (what script developers and server operators get today)
 
+> **Discontinued (2026-11-28):** SixM is no longer developed because Rockstar
+> does not allow it. See the [README](../../../README.md).
+
 Sources: docs/*.md, docs/guides, types/, examples/server-data, crates/sixm-{lua,js,server,client,resources}/src.
 Registered global names were taken from string literals in crates/sixm-lua/src and crates/sixm-js/src.
 Legend: (S)=server only, (C)=client only, (B)=both. Everything else is B.

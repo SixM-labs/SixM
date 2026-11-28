@@ -1,5 +1,8 @@
 # Network protocol
 
+> **Discontinued (2026-11-28):** SixM is no longer developed because Rockstar
+> does not allow it. See the [README](../README.md).
+
 This page describes the protocol as the code implements it, for people who
 write tools that talk to a SixM server. Source: `crates/sixm-net/src/`
 (`protocol.rs`, `wire.rs`, `transfer.rs`, `files.rs`, `identity.rs`,

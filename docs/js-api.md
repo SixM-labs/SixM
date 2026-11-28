@@ -1,5 +1,8 @@
 # JavaScript API
 
+> **Discontinued (2026-11-28):** SixM is no longer developed because Rockstar
+> does not allow it. See the [README](../README.md).
+
 Any `.js` script declared in `server_scripts`, `client_scripts`, or
 `shared_scripts` inside `fxmanifest.lua` runs in an isolated ES2023 JavaScript
 context backed by QuickJS (`crates/sixm-js`). A resource can contain Lua

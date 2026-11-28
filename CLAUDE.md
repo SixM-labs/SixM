@@ -1,5 +1,9 @@
 # SixM: notes for Claude
 
+**SixM is discontinued (2026-11-28) because Rockstar does not allow it.** Do
+not continue the parity plan, add features or build a game adapter unless the
+maintainer explicitly says that the project is resumed.
+
 SixM is a FiveM-style multiplayer framework in Rust: a game-independent core
 (server, resources, Lua runtime, networking, state bags, headless client),
 with game adapters planned for later (GTA VI once it is on PC). The repository

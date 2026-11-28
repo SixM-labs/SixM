@@ -1,5 +1,8 @@
 # fxmanifest.lua
 
+> **Discontinued (2026-11-28):** SixM is no longer developed because Rockstar
+> does not allow it. See the [README](../README.md).
+
 Every resource has a manifest. It is a Lua file that declares what the
 resource contains. SixM evaluates it in a restricted Lua state and reads the
 recorded directives. Source of truth:

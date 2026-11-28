@@ -1,8 +1,11 @@
 # Game adapters (design)
 
+> **Discontinued (2026-11-28):** SixM is no longer developed because Rockstar
+> does not allow it. See the [README](../../README.md).
+
 Status: **Phase 1 implemented** (`sixm-core::adapter`, `sixm-client::SimAdapter`,
 `sixm-client` mirror/tick hooks, and Lua/JS `InvokeNative`). Phase 2 (a real
-game crate) waits on a PC release with a supported interface. Where the code
+game crate) is cancelled. Where the code
 and this page disagree about something that exists, the code is right.
 
 ## 1. Goal and non-goals

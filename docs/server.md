@@ -1,5 +1,8 @@
 # Running the server
 
+> **Discontinued (2026-11-28):** SixM is no longer developed because Rockstar
+> does not allow it. See the [README](../README.md).
+
 The server binary is `sixm-server`. Source: `crates/sixm-server/src/`.
 
 ## Command line

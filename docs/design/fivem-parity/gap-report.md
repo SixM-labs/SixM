@@ -1,5 +1,8 @@
 # SixM vs FiveM gap report
 
+> **Discontinued (2026-11-28):** SixM is no longer developed because Rockstar
+> does not allow it. See the [README](../../../README.md).
+
 Inputs: the catalogues in `sources/` vs `sixm-inventory.md` and `native-coverage-summary.md` (research of 2026-11-27, commit a752a53). Every "missing" claim was grep-checked in `crates/`, `docs/`, `types/`, `examples/`. [game] items are only counted (section 4). Effort: S = under a day, M = days, L = weeks.
 
 Verified OK (no gap): routing bucket natives (all 9 present), KVP (all 15 server+client names), convar getters/setters/listeners, `RegisterCommand` with restricted flag, `ExecuteCommand` (stricter on purpose), latent events, state bag change handlers, `provide`, `@res/` manifest refs, `dependency '/server:x'` parses (ignored, not an error), hot reload, profiler record/stop/status/saveJSON, IDE types (every registered global name is declared in `types/sixm.lua` and `types/sixm.d.ts`, except the `--sim` natives).

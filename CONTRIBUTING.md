@@ -1,5 +1,8 @@
 # Contributing to SixM
 
+**SixM is discontinued (2026-11-28) because Rockstar does not allow it.**
+Contributions are no longer accepted. The rules below are kept for reference.
+
 Thanks for helping. This page explains the few rules that keep SixM clean,
 fast and legally safe.
 

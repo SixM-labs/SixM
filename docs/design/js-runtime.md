@@ -1,5 +1,8 @@
 # JavaScript Runtime (design)
 
+> **Discontinued (2026-11-28):** SixM is no longer developed because Rockstar
+> does not allow it. See the [README](../../README.md).
+
 Status: **implemented** in `crates/sixm-js`. This document records the original
 design. For the supported API and current limits, see [JavaScript API](../js-api.md).
 

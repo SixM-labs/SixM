@@ -1,5 +1,8 @@
 # Your first resource
 
+> **Discontinued (2026-11-28):** SixM is no longer developed because Rockstar
+> does not allow it. See the [README](../../README.md).
+
 This guide walks through creating a SixM resource from scratch, running it on
 `sixm-server`, and testing its shared, server, and client scripts—including
 network events and state bags—with the headless `sixm-client`.
@@ -7,7 +10,7 @@ network events and state bags—with the headless `sixm-client`.
 > [!NOTE]
 > SixM does not have a game adapter yet, so `sixm-client` runs without a game
 > window and prints script output to its terminal. See
-> [From FiveM](from-fivem.md) for what works today and what is planned.
+> [From FiveM](from-fivem.md) for what works today and what is missing.
 
 ## 1. Prepare a server folder
 

@@ -7,6 +7,9 @@ may change the protocol and the API.
 
 ## [Unreleased]
 
+**SixM is discontinued (2026-11-28) because Rockstar does not allow it.** The
+changes below are the final state of `main` and will not be released.
+
 ### Added
 
 - Ban and allowlist management and a recent server log viewer in `/admin`, with
