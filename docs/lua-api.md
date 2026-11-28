@@ -1,5 +1,8 @@
 # Lua API
 
+> **Discontinued (2026-11-28):** SixM is no longer developed because Rockstar
+> does not allow it. See the [README](../README.md).
+
 Every resource script runs in its own Lua 5.4 state. This page lists the
 globals a script can use. Names follow FiveM where SixM has an equivalent.
 

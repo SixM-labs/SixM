@@ -1,5 +1,8 @@
 # Native coverage: SixM vs official CFX natives
 
+> **Discontinued (2026-11-28):** SixM is no longer developed because Rockstar
+> does not allow it. See the [README](../../../README.md).
+
 Method: PascalCase name matched as an exact quoted string in crates/*/src (registration sites in sixm-lua, sixm-js, sixm-client sim); comments, docs and tests do not count. Status `sim` = only in the client-side `--sim` SimAdapter, not in the server/script runtimes (counted as not implemented below).
 
 ## Counts per apiset (CFX namespace, 943 natives)

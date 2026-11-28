@@ -1,5 +1,8 @@
 # Production deployment
 
+> **Discontinued (2026-11-28):** SixM is no longer developed because Rockstar
+> does not allow it. See the [README](../../README.md).
+
 This guide covers building or downloading `sixm-server`, configuring
 `server.cfg`, managing server identity keys and certificate fingerprints,
 running as a service on Linux and Windows, putting TLS in front of the HTTP

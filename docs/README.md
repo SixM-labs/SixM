@@ -1,5 +1,8 @@
 # SixM documentation
 
+> **Discontinued (2026-11-28):** SixM is no longer developed because Rockstar
+> does not allow it. See the [README](../README.md).
+
 Guides and reference pages for SixM. Each page describes what the code does
 today. Where the code and a page disagree, the code is right.
 

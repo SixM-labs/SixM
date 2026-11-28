@@ -1,5 +1,8 @@
 # ACE permissions
 
+> **Discontinued (2026-11-28):** SixM is no longer developed because Rockstar
+> does not allow it. See the [README](../../README.md).
+
 SixM uses access control entries (ACEs) to decide which players and resources
 may run commands or pass script permission checks. By default, players and
 resources start with **no permissions**: anything not explicitly allowed is

@@ -1,5 +1,8 @@
 # Database Access: `sixm-sql` and `oxmysql` Parity (ADR / Design)
 
+> **Discontinued (2026-11-28):** SixM is no longer developed because Rockstar
+> does not allow it. See the [README](../../README.md).
+
 Status: **accepted** (Phase E, E1 decision approved by maintainer on 2026-11-28).
 Implementation target: `crates/sixm-sql` (**E2**), `resources/[system]/oxmysql` (**E3**),
 docs and example (**E4**).

@@ -1,5 +1,13 @@
 # SixM
 
+> [!CAUTION]
+> **SixM is discontinued (2026-11-28) because Rockstar does not allow it.**
+> Rockstar Games' [Mod Guidelines](https://www.rockstargames.com/community-resources/mod-guidelines)
+> limit multiplayer modding of its games to Rockstar's licensed Creator
+> Platform or to what Rockstar licenses directly. The planned GTA VI adapter
+> will not be built. There will be no further development, releases or
+> security fixes.
+
 [![CI](https://github.com/SixM-labs/SixM/actions/workflows/ci.yml/badge.svg)](https://github.com/SixM-labs/SixM/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 
@@ -7,12 +15,11 @@
 a dedicated server, a resource system and a scripting runtime in the style of
 FiveM, so that developers who know FiveM can start building right away.
 
-The core does not depend on any particular game. Game support is planned as
-separate adapters, starting with GTA VI once a PC version is released.
+The core does not depend on any particular game. Game support was planned as
+separate adapters, starting with GTA VI. That plan is cancelled.
 
-> [!WARNING]
-> SixM is in early development. The server, scripting and networking work, but
-> there is no game client yet. See [Status](#status).
+The server, scripting and networking work, but there is no game client. See
+[Status](#status).
 
 ## Goals
 
@@ -46,7 +53,7 @@ separate adapters, starting with GTA VI once a PC version is released.
 | Resource key-value storage (`sixm-kvp`) | ✅ done |
 | Headless & simulated client (`sixm-client`, `SimAdapter`) | ✅ done |
 | Game adapter contract (`GameAdapter` / `NativeRegistry`) | ✅ done (Phase 1) |
-| GTA VI game adapter | ⏳ planned (needs a PC release) |
+| GTA VI game adapter | ❌ cancelled (Rockstar does not allow it) |
 
 ## Layout
 
@@ -319,9 +326,7 @@ On the client: `GetGamePool`, with `'CVehicle'`, `'CPed'` or `'CObject'`,
 
 ## Contributing
 
-Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: SixM
-is a clean-room implementation, so code from FiveM must never be copied.
-Report security problems privately as described in [SECURITY.md](SECURITY.md).
+The project is discontinued and no longer accepts contributions.
 
 ## License
 

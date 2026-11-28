@@ -1,5 +1,8 @@
 # Running the headless client
 
+> **Discontinued (2026-11-28):** SixM is no longer developed because Rockstar
+> does not allow it. See the [README](../README.md).
+
 The client binary is `sixm-client`. It has no window and no game. It connects
 to a server, downloads the server's client files, and runs the client scripts
 until it is told to stop. Source: `crates/sixm-client/src/`.

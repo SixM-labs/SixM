@@ -1,5 +1,8 @@
 # Migrating from FiveM
 
+> **Discontinued (2026-11-28):** SixM is no longer developed because Rockstar
+> does not allow it. See the [README](../../README.md).
+
 SixM is designed so that developers who already know FiveM can write and port
 server logic with minimal changes. The scripting model, manifest structure, and
 Lua API names follow FiveM conventions, while the runtime, security boundaries,
@@ -546,8 +549,8 @@ TCP and QUIC over UDP share one socket address). FiveM convars `onesync`,
 Because SixM is a game-independent core without a game adapter yet, the
 following FiveM areas are missing:
 
-- **No game client or game adapter:** `sixm-client` is headless. A GTA VI game
-  adapter is planned once a PC release exists (see
+- **No game client or game adapter:** `sixm-client` is headless. The planned GTA VI
+  game adapter is cancelled because Rockstar does not allow it (see
   [game-adapter.md](../design/game-adapter.md)).
 - **No GTA game natives:** Only core entity management natives exist
   (`CreateVehicle`, `CreatePed`, `CreateObject`, `DeleteEntity`,

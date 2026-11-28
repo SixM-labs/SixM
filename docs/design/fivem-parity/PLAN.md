@@ -1,5 +1,8 @@
 # FiveM parity plan
 
+> **Discontinued (2026-11-28):** SixM is no longer developed because Rockstar
+> does not allow it. See the [README](../../../README.md).
+
 Goal: a FiveM developer can port a typical resource (ESX, QBCore, ox_lib-style
 scripts) to SixM with as few changes as possible and feels at home.
 
