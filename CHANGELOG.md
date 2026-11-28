@@ -9,6 +9,8 @@ may change the protocol and the API.
 
 ### Added
 
+- Ban and allowlist management and a recent server log viewer in `/admin`, with
+  RCON authentication for moderation and log data.
 - Scheduled server restarts with countdowns through `chat`, console controls,
   and an optional interval that is reapplied on startup.
 - Persistent license bans and optional allowlist enforcement before

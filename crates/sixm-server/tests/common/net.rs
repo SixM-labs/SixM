@@ -41,7 +41,11 @@ pub struct Loopback {
 impl Loopback {
     /// Starts a server with `resources` running. The first resource is the primary one.
     pub fn new(resources: &[Resource<'_>]) -> Self {
-        let fx = Fixture::new();
+        Self::with_fixture(Fixture::new(), resources)
+    }
+
+    /// Starts the supplied fixture on loopback and starts its resources.
+    pub fn with_fixture(fx: Fixture, resources: &[Resource<'_>]) -> Self {
         for resource in resources {
             fx.add_resource(
                 resource.name,

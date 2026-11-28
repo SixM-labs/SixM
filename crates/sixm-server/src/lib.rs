@@ -5,6 +5,7 @@
 //! [`Server::run`]. Everything else is usable from tests without a process.
 
 mod access;
+mod admin_logs;
 mod buckets;
 mod client_entities;
 mod commands;
@@ -29,6 +30,7 @@ mod state;
 mod watch;
 mod web;
 
+pub use admin_logs::AdminLogs;
 pub use config::{
     ArgError, CliInvocation, CliOptions, Invocation, TokenError, parse_args, parse_cli, tokenize,
 };

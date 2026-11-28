@@ -13,7 +13,7 @@ const BANS: &str = "moderation-bans";
 const ALLOWLIST: &str = "moderation-allowlist";
 const DEFAULT_REASON: &str = "Banned from server";
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Ban {
     pub(crate) reason: String,
     pub(crate) expires_at_ms: Option<u64>,
@@ -137,6 +137,12 @@ impl Moderation {
         active
     }
 
+    pub(crate) fn allowlist_entries(&self) -> Vec<Fingerprint> {
+        let mut entries: Vec<_> = self.allowlist.iter().copied().collect();
+        entries.sort_by_cached_key(ToString::to_string);
+        entries
+    }
+
     pub(crate) fn flush_due(&mut self, now: Instant) {
         self.store.flush_due(now);
     }
@@ -168,7 +174,7 @@ fn persisted_license(key: &str) -> Result<Fingerprint, ScriptError> {
     }
 }
 
-fn license_key(fingerprint: Fingerprint) -> String {
+pub(crate) fn license_key(fingerprint: Fingerprint) -> String {
     format!("license:{fingerprint}")
 }
 

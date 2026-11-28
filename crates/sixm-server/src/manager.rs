@@ -28,11 +28,12 @@ use sixm_resources::{Catalog, DependencyError, ResourceError, ScanIssue};
 use tracing::{debug, error, info, warn};
 
 use crate::access::AccessStore;
+use crate::admin_logs::AdminLogs;
 use crate::buckets::BucketSettings;
 use crate::commands::CommandSource;
 use crate::convars::{
-    Convars, KVP_PATH, MYSQL_CONNECTION_STRING, PROMETHEUS_BASIC_AUTH_PASSWORD, PROXY_IP_RANGES,
-    RCON_PASSWORD, RESTART_INTERVAL_MINUTES,
+    ADMIN_UI_ENABLED, Convars, KVP_PATH, MYSQL_CONNECTION_STRING, PROMETHEUS_BASIC_AUTH_PASSWORD,
+    PROXY_IP_RANGES, RCON_PASSWORD, RESTART_INTERVAL_MINUTES,
 };
 use crate::entities::{EntityStore, EntityUpdate};
 use crate::filters::ChannelFilters;
@@ -192,6 +193,7 @@ pub struct ResourceManager {
     last_heartbeat: Cell<Option<Instant>>,
     /// Console channel filters shared with logging layers and `/rcon`.
     channel_filters: ChannelFilters,
+    admin_logs: AdminLogs,
 }
 
 impl ResourceManager {
@@ -203,6 +205,14 @@ impl ResourceManager {
 
     /// Creates a manager sharing `channel_filters` with the caller's logging layers.
     pub fn with_channel_filters(channel_filters: ChannelFilters) -> Rc<Self> {
+        Self::with_admin_logs(channel_filters, AdminLogs::default())
+    }
+
+    pub(crate) fn with_admin_logs(
+        channel_filters: ChannelFilters,
+        admin_logs: AdminLogs,
+    ) -> Rc<Self> {
+        admin_logs.set_enabled(false);
         Rc::new_cyclic(|me| Self {
             me: me.clone(),
             catalog: RefCell::default(),
@@ -242,12 +252,17 @@ impl ResourceManager {
             watcher: RefCell::default(),
             last_heartbeat: Cell::new(None),
             channel_filters,
+            admin_logs,
         })
     }
 
     /// Returns the console channel filter store used by this manager.
     pub fn channel_filters(&self) -> &ChannelFilters {
         &self.channel_filters
+    }
+
+    pub(crate) fn admin_logs(&self) -> &AdminLogs {
+        &self.admin_logs
     }
 
     /// Resolves `name` through the catalog's `provide` aliases to its canonical
@@ -581,6 +596,10 @@ impl ResourceManager {
             restart_setting.then(|| self.convars.borrow().restart_interval_minutes());
         let previous_value = self.convars.borrow().get(name).map(str::to_owned);
         let previous = self.convars.borrow_mut().set(name, value, kind);
+        if name.eq_ignore_ascii_case(ADMIN_UI_ENABLED) {
+            self.admin_logs
+                .set_enabled(self.convars.borrow().admin_ui_enabled());
+        }
         if let Some(previous_minutes) = previous_restart_interval {
             let minutes = self.convars.borrow().restart_interval_minutes();
             if previous_minutes != minutes {
@@ -877,6 +896,15 @@ impl ResourceManager {
                 "Moderation data is unavailable".to_owned(),
             )),
         }
+    }
+
+    /// Reads the loaded moderation data without initializing the store.
+    pub(crate) fn read_moderation<T>(&self, read: impl FnOnce(&Moderation) -> T) -> Option<T> {
+        let moderation = self.moderation.borrow();
+        let Some(Ok(store)) = moderation.as_ref() else {
+            return None;
+        };
+        Some(read(store))
     }
 
     pub(crate) fn moderation_denial(&self, fingerprint: Fingerprint) -> Option<String> {

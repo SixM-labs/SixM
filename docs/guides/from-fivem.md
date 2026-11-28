@@ -231,8 +231,8 @@ map/gametype resources; `chat` can start alongside them.
 - **Built-in HTTP endpoints:** `/info.json`, `/players.json`, `/dynamic.json`,
   `/healthz`, `/metrics` (opt-in via `sv_metricsEnabled`, optionally
   protected with `sv_prometheusBasicAuthUser`/`sv_prometheusBasicAuthPassword`),
-  `/admin` (opt-in self-contained web admin UI with live `resmon` when
-  `sv_adminUiEnabled` is enabled and `rcon_password` is configured), and
+  `/admin` (opt-in web admin UI with live `resmon`, license moderation, and
+  recent server logs when `sv_adminUiEnabled` is enabled and `rcon_password` is configured), and
   `/resmon.json` (opt-in live per-resource metrics, gated identically to `/admin`) are
   served on the TCP port of `endpoint_add_udp` (unless `sv_httpEnabled` is
   `false`).

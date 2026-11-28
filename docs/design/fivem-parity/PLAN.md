@@ -314,7 +314,7 @@ equivalent / no effect / absent".
 | E4 | done | Codex | `git log --grep "^E4:"` |
 | F1 | done | Codex | `git log --grep "^F1:"` |
 | F2 | done | Codex | `git log --grep "^F2:"` |
-| F3 | todo | | |
+| F3 | done | Codex | `git log --grep "^F3:"` |
 | F4 | todo | | |
 | G1 | done | Gemini | `git log --grep "^G1:"` |
 | G2 | done | Gemini | `git log --grep "^G2:"` |
@@ -523,3 +523,8 @@ what is next, anything surprising.
   startup configuration, and moves console input to a fresh server. Tests
   cover countdown timing and run the executable through a restart and quit.
   Next: `F3` (`/admin` moderation and log viewer).
+- 2026-11-28, Codex, `feat/fivem-parity-f`: `F3` extends `/admin` with ban and
+  allowlist controls and a bounded server log viewer alongside resmon. The
+  private JSON routes use the RCON password and share its lockout. Integration
+  tests verify authentication, paging, RCON mutations, and log capture limits.
+  Next: `F4` (final checks and Phase F PR).

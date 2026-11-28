@@ -13,17 +13,22 @@ pub mod net;
 
 /// A server whose resource folder is a fresh temporary directory.
 pub struct Fixture {
-    dir: TempDir,
     pub server: Server,
+    dir: TempDir,
 }
 
 impl Fixture {
     /// A server with `sixm_resourcesPath` pointing at an empty `resources` folder.
     /// Its network uses an ephemeral certificate, so no identity file is written.
     pub fn new() -> Self {
+        Self::with_server(Server::new())
+    }
+
+    /// Points an explicitly configured server at this fixture's temporary directory.
+    pub fn with_server(server: Server) -> Self {
         let fixture = Self {
             dir: tempfile::tempdir().expect("temp dir"),
-            server: Server::new(),
+            server,
         };
         let line = format!(
             "set sixm_resourcesPath \"{}\"",
@@ -31,6 +36,15 @@ impl Fixture {
         );
         fixture.server.execute(&line);
         fixture.server.execute("set sixm_identityFile \"\"");
+        fixture.server.execute_words(&[
+            "set".to_owned(),
+            "sixm_moderationPath".to_owned(),
+            fixture
+                .root()
+                .join("moderation")
+                .to_string_lossy()
+                .into_owned(),
+        ]);
         fixture
     }
 

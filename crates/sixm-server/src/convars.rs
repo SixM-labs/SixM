@@ -42,7 +42,7 @@ const PLAYER_EVENT_RATE_LIMIT: &str = "sv_playerEventRateLimit";
 /// Whether `GET /metrics` exposes Prometheus metrics. Off unless set to `true` or `1`.
 const METRICS_ENABLED: &str = "sv_metricsEnabled";
 /// Whether `GET /admin` serves the built-in admin UI (also requires `rcon_password`).
-const ADMIN_UI_ENABLED: &str = "sv_adminUiEnabled";
+pub(crate) const ADMIN_UI_ENABLED: &str = "sv_adminUiEnabled";
 /// Optional HTTP(S) URL for periodic master-server discovery heartbeats.
 const MASTER_URL: &str = "sv_masterUrl";
 /// Interval in seconds between master-server heartbeats (default `30`, `10..=3600`).

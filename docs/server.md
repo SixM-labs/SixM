@@ -452,8 +452,10 @@ connection carries one request and is closed after its answer.
 | `/dynamic.json` | JSON: `hostname`, `clients`, `maxclients` and `server`. |
 | `/healthz` | JSON readiness/liveness summary: `{"ok":true,"resources":<count>,"players":<count>}`. |
 | `/metrics` | Prometheus text exposition (`0.0.4`) when `sv_metricsEnabled` is `true` or `1` (`404` otherwise, `401` when `sv_prometheusBasicAuthUser`/`sv_prometheusBasicAuthPassword` are configured and credentials fail). Exposes `sixm_players_connected`, `sixm_players_max`, `sixm_resources_running`, `sixm_entities_total`, `sixm_tick_duration_ms` (`avg`, `p50`, `p99`, `max`), `sixm_net_rx_bytes_total`, and `sixm_net_tx_bytes_total`. |
-| `/admin` | Self-contained HTML admin UI when `sv_adminUiEnabled` is `true` or `1` and `rcon_password` is set (`404` when disabled, `403` when `rcon_password` is unset). Includes a live `resmon` table and authenticates commands against `POST /rcon`. |
+| `/admin` | Self-contained HTML admin UI when `sv_adminUiEnabled` is `true` or `1` and `rcon_password` is set (`404` when disabled, `403` when `rcon_password` is unset). Includes live `resmon`, bans, allowlist controls, and a server log viewer. |
 | `/resmon.json` | Live per-resource monitor snapshot (`hitch_warning_ms` and per-resource `samples`, `avg_tick_ms`, `max_tick_ms`, `last_tick_ms`, `heap_bytes`, `window_events`, `total_events`), gated identically to `/admin`. |
+| `/admin/moderation.json` | Active bans and allowlist entries, sorted by license, up to 50 records per list. Use `ban_offset` and `allowlist_offset` to page independently. Requires the RCON password. |
+| `/admin/logs.json` | Up to 200 recent server log events with Unix epoch milliseconds, level, target, and message. Requires the RCON password. |
 | `/rcon` | [`POST /rcon`](#remote-console) executes one authenticated console command and returns its output as JSON. |
 | `/<resource>/...` | The `SetHttpHandler` function of that resource, if it has one. See [HTTP handlers](lua-api.md#http-handlers-server-only). |
 
@@ -481,6 +483,13 @@ console configuration and is excluded from script APIs and public convars.
 Authenticated requests run with full console permissions. The listener uses
 plain HTTP, so use a private connection or put a TLS reverse proxy in front of
 it and restrict direct access to the HTTP listener.
+
+Enter the RCON password in `/admin` to load moderation and logs and run console
+commands. The moderation and log routes accept `Authorization: Bearer <password>`
+or `X-Rcon-Password: <password>` and share the RCON authentication lockout.
+The log viewer captures events while `sv_adminUiEnabled` is on and follows
+`RUST_LOG` and console channel filters. Its in-memory buffer lasts for the
+process, including scheduled server restarts.
 
 Send `POST /rcon` with a JSON body such as `{"command":"help","password":"<password>"}`.
 `Authorization: Bearer <password>` and

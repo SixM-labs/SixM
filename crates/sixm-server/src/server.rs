@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use sixm_net::{NetError, NetEvent, WebExchange};
 use tracing::{error, info, warn};
 
+use crate::admin_logs::AdminLogs;
 use crate::commands::{self, CommandContext, CommandSource};
 use crate::filters::ChannelFilters;
 use crate::manager::ResourceManager;
@@ -50,8 +51,13 @@ impl Server {
 
     /// Creates a server sharing `filters` with external logging layers.
     pub fn with_channel_filters(filters: ChannelFilters) -> Self {
+        Self::with_admin_logs(filters, AdminLogs::default())
+    }
+
+    /// Creates a server sharing console filters and admin log capture.
+    pub fn with_admin_logs(filters: ChannelFilters, logs: AdminLogs) -> Self {
         Self {
-            manager: ResourceManager::with_channel_filters(filters),
+            manager: ResourceManager::with_admin_logs(filters, logs),
         }
     }
 

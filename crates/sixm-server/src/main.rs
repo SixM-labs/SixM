@@ -11,7 +11,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value as Json};
 use sixm_server::{
-    ChannelFilters, CliInvocation, CliOptions, Input, Server, parse_cli, spawn_stdin_reader_with,
+    AdminLogs, ChannelFilters, CliInvocation, CliOptions, Input, Server, parse_cli,
+    spawn_stdin_reader_with,
 };
 use tracing::field::{Field, Visit};
 use tracing::{Event, Subscriber, error, warn};
@@ -54,7 +55,8 @@ fn main() -> ExitCode {
     };
 
     let filters = ChannelFilters::new();
-    init_logging(&options, &filters);
+    let logs = AdminLogs::default();
+    init_logging(&options, &filters, &logs);
 
     if commands.is_empty() {
         if Path::new("server.cfg").is_file() {
@@ -88,7 +90,7 @@ fn main() -> ExitCode {
     }
 
     loop {
-        let server = Server::with_channel_filters(filters.clone());
+        let server = Server::with_admin_logs(filters.clone(), logs.clone());
         if options.watch {
             server.set_watch(true);
         }
@@ -117,7 +119,7 @@ fn main() -> ExitCode {
 
 /// Logs to standard output (and optionally a log file) with `RUST_LOG` as the
 /// filter, defaulting to `info`.
-fn init_logging(options: &CliOptions, filters: &ChannelFilters) {
+fn init_logging(options: &CliOptions, filters: &ChannelFilters, logs: &AdminLogs) {
     let env_filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
 
     let stdout_layer = build_layer(options.log_json, io::stdout().is_terminal(), io::stdout)
@@ -153,6 +155,7 @@ fn init_logging(options: &CliOptions, filters: &ChannelFilters) {
         .with(env_filter)
         .with(stdout_layer)
         .with(file_layer)
+        .with(logs.clone().with_filter(filters.tracing_filter()))
         .try_init();
 }
 

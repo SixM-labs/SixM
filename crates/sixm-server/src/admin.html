@@ -53,12 +53,13 @@
     border: 1px solid var(--border);
     border-radius: 8px;
     padding: 16px;
+    min-width: 0;
   }
   .card-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
   .card-value { font-size: 24px; font-weight: 600; margin-top: 4px; }
   .grid-2 {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
     gap: 18px;
   }
   h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
@@ -78,6 +79,7 @@
     font-weight: 500;
   }
   button:hover { border-color: var(--accent); }
+  button:disabled { opacity: 0.55; cursor: default; }
   button.primary { background: #1f4e8c; border-color: #2f6fc2; }
   button.small { padding: 4px 8px; font-size: 12px; }
   pre.console {
@@ -118,6 +120,17 @@
     border-radius: 6px;
   }
   .muted { color: var(--muted); font-size: 13px; }
+  .table-wrap { max-width: 100%; overflow-x: auto; }
+  .feedback { min-height: 1.4em; margin-top: 8px; }
+  .log-list { margin: 12px 0 0; padding: 0; list-style: none; max-height: 320px; overflow: auto; }
+  .log-list li { padding: 7px 8px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  @media (max-width: 600px) {
+    header { padding: 14px 16px; }
+    main { padding: 16px 12px 28px; }
+    .grid-2 { grid-template-columns: minmax(0, 1fr); }
+    .card, .panel { padding: 12px; }
+    th, td { padding: 7px 5px; }
+  }
 </style>
 </head>
 <body>
@@ -168,27 +181,27 @@
 
   <section class="panel" style="margin-bottom: 16px;">
     <h2>Resource Monitor (resmon)</h2>
-    <table>
+    <div class="table-wrap"><table>
       <thead>
         <tr><th>Resource</th><th>Avg CPU</th><th>Max CPU</th><th>Heap</th><th>Window Events</th><th>Total Events</th></tr>
       </thead>
       <tbody id="resmon-body">
         <tr><td colspan="6" class="muted">No resources running.</td></tr>
       </tbody>
-    </table>
+    </table></div>
   </section>
 
   <section class="grid-2">
     <div class="panel">
       <h2>Connected Players</h2>
-      <table>
+      <div class="table-wrap"><table>
         <thead>
           <tr><th>ID</th><th>Name</th><th>Ping</th><th>Identifiers</th></tr>
         </thead>
         <tbody id="players-body">
           <tr><td colspan="4" class="muted">No players connected.</td></tr>
         </tbody>
-      </table>
+      </table></div>
     </div>
 
     <div class="panel">
@@ -198,12 +211,225 @@
       </div>
     </div>
   </section>
+
+  <section class="panel">
+    <h2>Moderation</h2>
+    <p class="muted">Unlock with the RCON password to fetch private moderation data.</p>
+    <div class="row">
+      <button id="private-unlock" class="primary" type="button">Unlock</button>
+      <span id="allowlist-state" class="muted">Allowlist status unavailable.</span>
+      <button id="allowlist-toggle" class="small" type="button" disabled>Enable allowlist</button>
+    </div>
+    <div id="moderation-feedback" class="feedback muted" role="status" aria-live="polite"></div>
+    <form id="ban-form" class="row">
+      <input id="ban-target" type="text" aria-label="Player ID or license" placeholder="Player ID or license" maxlength="72" required>
+      <input id="ban-reason" type="text" aria-label="Ban reason" placeholder="Ban reason" maxlength="256">
+      <input id="ban-duration" type="number" aria-label="Ban duration in seconds, optional" min="1" max="2592000" placeholder="Seconds (optional)">
+      <button id="ban-submit" class="primary" type="submit" disabled>Ban player</button>
+    </form>
+    <form id="allowlist-form" class="row" style="margin-top: 8px;">
+      <input id="allowlist-license" type="text" aria-label="License to allow" placeholder="License" maxlength="72" required>
+      <button id="allowlist-submit" class="primary" type="submit" disabled>Add to allowlist</button>
+    </form>
+    <h2 style="margin-top: 18px;">Bans <span class="muted" id="bans-total"></span></h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>License</th><th>Reason</th><th>Author</th><th>Expires</th><th>Action</th></tr></thead>
+      <tbody id="bans-body"><tr><td colspan="5" class="muted">Unlock to load bans.</td></tr></tbody>
+    </table></div>
+    <div class="row" style="margin-top: 8px;"><button id="bans-prev" class="small" type="button" disabled>Previous bans</button><span id="bans-page" class="muted">Page 1</span><button id="bans-next" class="small" type="button" disabled>Next bans</button></div>
+    <h2 style="margin-top: 18px;">Allowlist <span class="muted" id="allowlist-total"></span></h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>License</th><th>Action</th></tr></thead>
+      <tbody id="allowlist-body"><tr><td colspan="2" class="muted">Unlock to load allowlist.</td></tr></tbody>
+    </table></div>
+    <div class="row" style="margin-top: 8px;"><button id="allowlist-prev" class="small" type="button" disabled>Previous allowlist</button><span id="allowlist-page" class="muted">Page 1</span><button id="allowlist-next" class="small" type="button" disabled>Next allowlist</button></div>
+  </section>
+
+  <section class="panel">
+    <h2>Recent Server Logs</h2>
+    <p class="muted">Up to 200 recent entries. Unlock above to fetch.</p>
+    <ol class="log-list" id="server-logs"><li class="muted">Unlock to load recent logs.</li></ol>
+  </section>
 </main>
 
 <script>
 (function () {
   const el = (id) => document.getElementById(id);
   const consoleOut = el("rcon-output");
+  let privateUnlocked = false;
+  let privateRequest = 0;
+  let banOffset = 0;
+  let allowlistOffset = 0;
+  const pageSize = 50;
+
+  function licenseValue(value) {
+    const fingerprint = value.trim().replace(/^license:/i, "");
+    return /^[a-fA-F0-9]{64}$/.test(fingerprint) ? "license:" + fingerprint.toLowerCase() : null;
+  }
+
+  function quoteCommand(value) {
+    return '"' + value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n]/g, " ") + '"';
+  }
+
+  async function privateGet(path, password) {
+    const response = await fetch(path, { headers: { "X-Rcon-Password": password } });
+    if (!response.ok) throw new Error("HTTP " + response.status + ": " + (await response.text()));
+    return response.json();
+  }
+
+  function setFeedback(message, error) {
+    const node = el("moderation-feedback");
+    node.textContent = message;
+    node.className = "feedback " + (error ? "pill err" : "muted");
+  }
+
+  function emptyRow(tbody, columns, message) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = columns;
+    cell.className = "muted";
+    cell.textContent = message;
+    row.appendChild(cell);
+    tbody.replaceChildren(row);
+  }
+
+  function appendCell(row, value) {
+    const cell = document.createElement("td");
+    cell.textContent = value == null ? "" : String(value);
+    row.appendChild(cell);
+  }
+
+  async function loadPrivateData() {
+    const request = ++privateRequest;
+    const password = el("rcon-password").value;
+    el("private-unlock").disabled = true;
+    try {
+      const data = await privateGet("/admin/moderation.json?ban_offset=" + banOffset + "&allowlist_offset=" + allowlistOffset, password);
+      if (request !== privateRequest) return;
+      const logs = await privateGet("/admin/logs.json", password);
+      if (request !== privateRequest) return;
+      privateUnlocked = true;
+      el("private-unlock").textContent = "Refresh private data";
+      el("ban-submit").disabled = false;
+      el("allowlist-submit").disabled = false;
+      renderModeration(data);
+      renderLogs(logs);
+      setFeedback("Private data loaded.", false);
+    } catch (error) {
+      if (request === privateRequest) {
+        lockPrivateData();
+        setFeedback("Private data request failed: " + error.message, true);
+      }
+    } finally {
+      if (request === privateRequest) el("private-unlock").disabled = false;
+    }
+  }
+
+  function lockPrivateData() {
+    ++privateRequest;
+    privateUnlocked = false;
+    banOffset = 0;
+    allowlistOffset = 0;
+    el("private-unlock").textContent = "Unlock";
+    el("private-unlock").disabled = false;
+    el("allowlist-state").textContent = "Allowlist status unavailable.";
+    el("bans-total").textContent = "";
+    el("allowlist-total").textContent = "";
+    el("bans-page").textContent = "Page 1";
+    el("allowlist-page").textContent = "Page 1";
+    for (const id of ["allowlist-toggle", "ban-submit", "allowlist-submit", "bans-prev", "bans-next", "allowlist-prev", "allowlist-next"]) {
+      el(id).disabled = true;
+    }
+    emptyRow(el("bans-body"), 5, "Unlock to load bans.");
+    emptyRow(el("allowlist-body"), 2, "Unlock to load allowlist.");
+    el("server-logs").replaceChildren();
+  }
+
+  function renderModeration(data) {
+    const bans = Array.isArray(data.bans) ? data.bans : [];
+    const bansBody = el("bans-body");
+    if (!bans.length) emptyRow(bansBody, 5, "No bans on this page.");
+    else {
+      bansBody.replaceChildren();
+      for (const ban of bans) {
+        const row = document.createElement("tr");
+        appendCell(row, ban.license);
+        appendCell(row, ban.reason);
+        appendCell(row, ban.author);
+        appendCell(row, ban.expires_at_ms == null ? "Never" : new Date(ban.expires_at_ms).toLocaleString());
+        const action = document.createElement("td");
+        const button = document.createElement("button");
+        button.type = "button"; button.className = "small"; button.textContent = "Unban";
+        button.addEventListener("click", async () => {
+          const license = licenseValue(String(ban.license || ""));
+          if (!license) { setFeedback("Server returned an invalid license.", true); return; }
+          await moderate("unban " + license);
+        });
+        action.appendChild(button); row.appendChild(action); bansBody.appendChild(row);
+      }
+    }
+    el("bans-total").textContent = "(" + (data.total_bans ?? 0) + ")";
+    el("bans-page").textContent = "Page " + (Math.floor(banOffset / pageSize) + 1);
+    el("bans-prev").disabled = banOffset === 0;
+    el("bans-next").disabled = banOffset + pageSize >= (data.total_bans || 0);
+
+    const entries = Array.isArray(data.allowlist) ? data.allowlist : [];
+    const allowBody = el("allowlist-body");
+    if (!entries.length) emptyRow(allowBody, 2, "No allowlist entries on this page.");
+    else {
+      allowBody.replaceChildren();
+      for (const entry of entries) {
+        const row = document.createElement("tr");
+        appendCell(row, entry);
+        const action = document.createElement("td");
+        const button = document.createElement("button");
+        button.type = "button"; button.className = "small"; button.textContent = "Remove";
+        button.addEventListener("click", () => {
+          const license = licenseValue(String(entry));
+          if (!license) { setFeedback("Server returned an invalid license.", true); return; }
+          moderate("allowlist_remove " + license);
+        });
+        action.appendChild(button); row.appendChild(action); allowBody.appendChild(row);
+      }
+    }
+    el("allowlist-total").textContent = "(" + (data.total_allowlist ?? 0) + ")";
+    el("allowlist-page").textContent = "Page " + (Math.floor(allowlistOffset / pageSize) + 1);
+    el("allowlist-prev").disabled = allowlistOffset === 0;
+    el("allowlist-next").disabled = allowlistOffset + pageSize >= (data.total_allowlist || 0);
+    const enabled = Boolean(data.allowlist_enabled);
+    el("allowlist-state").textContent = "Allowlist " + (enabled ? "enabled" : "disabled");
+    const toggle = el("allowlist-toggle");
+    toggle.disabled = false;
+    toggle.textContent = enabled ? "Disable allowlist" : "Enable allowlist";
+    toggle.dataset.enabled = String(enabled);
+  }
+
+  function renderLogs(data) {
+    const list = el("server-logs");
+    list.replaceChildren();
+    const logs = Array.isArray(data.logs) ? data.logs : [];
+    if (!logs.length) {
+      const item = document.createElement("li"); item.className = "muted"; item.textContent = "No recent log entries."; list.appendChild(item); return;
+    }
+    for (const entry of logs.slice(-200).reverse()) {
+      const item = document.createElement("li");
+      const stamp = entry.timestamp_ms == null ? "" : new Date(entry.timestamp_ms).toLocaleString();
+      item.textContent = [stamp, entry.level, entry.target, entry.message].filter(Boolean).join("  ");
+      list.appendChild(item);
+    }
+  }
+
+  async function moderate(command) {
+    if (!privateUnlocked) return;
+    setFeedback("Running moderation command…", false);
+    const output = await runRcon(command);
+    if (output === null) {
+      setFeedback("Command failed. See RCON output.", true);
+      return;
+    }
+    await loadPrivateData();
+    if (privateUnlocked) setFeedback(output.join(" ") || "Command submitted.", false);
+  }
 
   function appendOutput(text) {
     const stamp = new Date().toLocaleTimeString();
@@ -214,7 +440,7 @@
     const password = el("rcon-password").value;
     if (!password) {
       appendOutput("Error: enter the RCON password first.");
-      return;
+      return null;
     }
     try {
       const res = await fetch("/rcon", {
@@ -225,16 +451,17 @@
       if (!res.ok) {
         const msg = await res.text();
         appendOutput("RCON " + res.status + ": " + msg);
-        return;
+        return null;
       }
       const data = await res.json();
-      const lines = Array.isArray(data.output) && data.output.length
-        ? data.output.join("\n")
-        : "(ok, no output)";
-      appendOutput("> " + command + "\n" + lines);
+      const output = Array.isArray(data.output) ? data.output : [];
+      const echo = command.replace(/^((?:sets?|setr)\s+["']?(?:mysql_connection_string|rcon_password|sv_prometheusBasicAuthPassword)["']?)\s+[\s\S]*/i, "$1 [hidden]");
+      appendOutput("> " + echo + "\n" + (output.join("\n") || "(ok, no output)"));
       await refreshAll();
+      return output;
     } catch (err) {
       appendOutput("Request failed: " + err);
+      return null;
     }
   }
 
@@ -384,6 +611,44 @@
     btn.addEventListener("click", () => runRcon(btn.getAttribute("data-cmd")));
   }
   el("refresh-btn").addEventListener("click", refreshAll);
+  el("rcon-password").addEventListener("input", () => {
+    lockPrivateData();
+    setFeedback("", false);
+  });
+  el("private-unlock").addEventListener("click", async () => {
+    if (!el("rcon-password").value) { setFeedback("Enter the RCON password above first.", true); return; }
+    setFeedback("Fetching private data…", false);
+    await loadPrivateData();
+  });
+  el("bans-prev").addEventListener("click", () => { banOffset = Math.max(0, banOffset - pageSize); loadPrivateData(); });
+  el("bans-next").addEventListener("click", () => { banOffset += pageSize; loadPrivateData(); });
+  el("allowlist-prev").addEventListener("click", () => { allowlistOffset = Math.max(0, allowlistOffset - pageSize); loadPrivateData(); });
+  el("allowlist-next").addEventListener("click", () => { allowlistOffset += pageSize; loadPrivateData(); });
+  el("ban-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const input = el("ban-target").value.trim();
+    const target = /^\d{1,10}$/.test(input) && Number(input) > 0 && Number(input) <= 4294967295 ? input : licenseValue(input);
+    if (!target) { setFeedback("Enter a player ID or a 64-character hexadecimal license.", true); return; }
+    const reason = el("ban-reason").value.trim();
+    if (/[\u0000-\u001f\u007f-\u009f]/.test(reason) || new TextEncoder().encode(reason).length > 256) {
+      setFeedback("Enter a single-line reason of up to 256 bytes.", true); return;
+    }
+    const duration = el("ban-duration").value.trim();
+    if (duration && (!/^\d+$/.test(duration) || Number(duration) < 1 || Number(duration) > 2592000)) {
+      setFeedback("Duration must be between 1 and 2592000 seconds.", true); return;
+    }
+    await moderate("ban " + target + (duration ? " --for " + duration : "") + (reason ? " " + quoteCommand(reason) : ""));
+  });
+  el("allowlist-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const license = licenseValue(el("allowlist-license").value);
+    if (!license) { setFeedback("Enter a license identifier using letters and digits.", true); return; }
+    await moderate("allowlist_add " + license);
+  });
+  el("allowlist-toggle").addEventListener("click", () => {
+    const enabled = el("allowlist-toggle").dataset.enabled === "true";
+    moderate("set sv_allowlistEnabled " + (enabled ? "false" : "true"));
+  });
 
   refreshAll();
   setInterval(refreshAll, 5000);
