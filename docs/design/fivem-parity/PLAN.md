@@ -315,7 +315,7 @@ equivalent / no effect / absent".
 | F1 | done | Codex | `git log --grep "^F1:"` |
 | F2 | done | Codex | `git log --grep "^F2:"` |
 | F3 | done | Codex | `git log --grep "^F3:"` |
-| F4 | todo | | |
+| F4 | done | Codex | `git log --grep "^F4:"` |
 | G1 | done | Gemini | `git log --grep "^G1:"` |
 | G2 | done | Gemini | `git log --grep "^G2:"` |
 
@@ -528,3 +528,9 @@ what is next, anything surprising.
   private JSON routes use the RCON password and share its lockout. Integration
   tests verify authentication, paging, RCON mutations, and log capture limits.
   Next: `F4` (final checks and Phase F PR).
+- 2026-11-28, Codex, `feat/fivem-parity-f`: `F4` wraps up Phase F. The server
+  guide and README point operators to moderation, scheduled restarts, and
+  the admin panel. Verified the type checks, workspace formatting, strict
+  Clippy, workspace tests, locked fuzz build, and admin JavaScript syntax.
+  Phase F is submitted as one PR against `main`, gated on Linux, Windows, and
+  MySQL 8.4 CI. All implementation checkpoints in section 4 are complete.
