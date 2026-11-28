@@ -718,27 +718,31 @@ async fn session(
             }
         }
     });
-    loop {
+    let reader_finished = loop {
         tokio::select! {
             outgoing = commands.recv() => match outgoing {
                 Some(frame) => {
                     if send.write_all(&frame).await.is_err() {
-                        break;
+                        break false;
                     }
                 }
-                None => break,
+                None => break false,
             },
-            _ = &mut reader => break,
+            _ = &mut reader => break true,
         }
+    };
+    if !reader_finished {
+        reader.abort();
     }
-    reader.abort();
     files.abort();
     latent_sender.abort();
     // Waiters for files that will never arrive see the connection end.
     lock(&pending).clear();
     close_connection(&connection, 0, "client disconnected");
     let _ = tokio::time::timeout(DISCONNECT_GRACE, endpoint.wait_idle()).await;
-    let _ = reader.await;
+    if !reader_finished {
+        let _ = reader.await;
+    }
     let _ = files.await;
     let _ = latent_sender.await;
 }

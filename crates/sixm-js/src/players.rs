@@ -2,7 +2,8 @@
 //! `TriggerLatentClientEvent`, `getPlayers` / `GetPlayers`, `GetNumPlayerIndices`,
 //! `DoesPlayerExist`, `GetPlayerName`, `GetPlayerPing`, `GetPlayerPed`,
 //! `GetPlayerEndpoint`, identifier natives, `GetPlayerGuid`, `GetPlayerTimeOnline`,
-//! `GetPlayerFromIndex`, `GetHostId`, `DropPlayer`, ACE checks, and `Player(id)`.
+//! `GetPlayerFromIndex`, `GetHostId`, `DropPlayer`, `TempBanPlayer`, ACE checks,
+//! and `Player(id)`.
 
 use std::rc::Weak;
 
@@ -340,6 +341,19 @@ fn install_acl_and_player<'js>(ctx: &Ctx<'js>, weak: &Weak<JsRuntime>) -> rquick
             },
         )?
     };
+    let temp_ban_player = {
+        let weak = weak.clone();
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>, player: JsValue<'js>, reason: String| -> rquickjs::Result<()> {
+                let rt = JsRuntime::upgrade(&ctx, &weak)?;
+                let id = player_id(&player).ok_or_else(|| invalid_player(&ctx, "TempBanPlayer"))?;
+                server(&ctx, &*rt.host(&ctx)?)?
+                    .temp_ban_player(id, &reason, &rt.resource)
+                    .map_err(|err| Exception::throw_message(&ctx, &err.to_string()))
+            },
+        )?
+    };
     let is_ace_allowed = {
         let weak = weak.clone();
         Function::new(
@@ -394,6 +408,7 @@ fn install_acl_and_player<'js>(ctx: &Ctx<'js>, weak: &Weak<JsRuntime>) -> rquick
     };
     for (name, func) in [
         ("DropPlayer", drop_player),
+        ("TempBanPlayer", temp_ban_player),
         ("IsAceAllowed", is_ace_allowed),
         ("IsPlayerAceAllowed", is_player_ace_allowed),
         ("IsPrincipalAceAllowed", is_principal_ace_allowed),

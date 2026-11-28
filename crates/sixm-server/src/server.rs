@@ -104,6 +104,7 @@ impl Server {
         self.manager.expire_deferrals(now);
         self.manager.flush_entities();
         self.manager.flush_kvp_due(now);
+        self.manager.flush_moderation(now);
         self.manager.tick_heartbeat(now);
         let elapsed = started.elapsed();
         self.manager.frames.borrow_mut().record(elapsed);
@@ -222,6 +223,7 @@ impl Server {
         self.manager.stop_all();
         self.manager.sql.shutdown();
         self.manager.shutdown_kvp();
+        self.manager.shutdown_moderation();
         self.manager.stop_network();
         info!("Server stopped");
     }

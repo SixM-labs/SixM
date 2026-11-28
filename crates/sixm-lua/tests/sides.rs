@@ -10,7 +10,7 @@ use sixm_core::{EventContext, EventSource, GLOBAL_BAG, Host, ScriptRuntime, Valu
 use sixm_lua::LuaRuntime;
 
 /// Globals that exist only on servers.
-const SERVER_ONLY: [&str; 14] = [
+const SERVER_ONLY: [&str; 15] = [
     "TriggerClientEvent",
     "TriggerLatentClientEvent",
     "GetPlayers",
@@ -18,6 +18,7 @@ const SERVER_ONLY: [&str; 14] = [
     "GetPlayerName",
     "GetPlayerPing",
     "DropPlayer",
+    "TempBanPlayer",
     "IsAceAllowed",
     "GetPlayerGuid",
     "GetPlayerTimeOnline",

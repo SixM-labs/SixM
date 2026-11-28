@@ -100,6 +100,32 @@ impl KvpStore {
         namespace.entries.get(key).cloned()
     }
 
+    /// Loads a namespace before serving requests and rejects damaged logs.
+    /// Unlike lazy resource access, callers using this method can fail startup
+    /// instead of silently treating unreadable persistent state as empty.
+    pub fn preload(&mut self, resource: &str) -> io::Result<()> {
+        if !valid_resource(resource) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid namespace",
+            ));
+        }
+        if let Some(namespace) = self.resources.get(resource) {
+            return if namespace.repair {
+                Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "damaged KVP log",
+                ))
+            } else {
+                Ok(())
+            };
+        }
+        let path = self.root.join(format!("{resource}.kvp"));
+        let namespace = Namespace::open(path, true)?;
+        self.resources.insert(resource.to_owned(), namespace);
+        Ok(())
+    }
+
     /// Stores `value` under `key` for `resource`. Returns `false`, and stores
     /// nothing, when the key is not 1 to [`MAX_KEY_LEN`] bytes, the value is
     /// larger than [`MAX_VALUE_LEN`], or the resource name cannot name a file.
@@ -264,7 +290,7 @@ impl KvpStore {
         }
         if !self.resources.contains_key(resource) {
             let path = self.root.join(format!("{resource}.kvp"));
-            match Namespace::open(path) {
+            match Namespace::open(path, false) {
                 Ok(namespace) => {
                     self.dirty |= namespace.repair;
                     self.resources.insert(resource.to_owned(), namespace);
@@ -287,7 +313,7 @@ impl Drop for KvpStore {
 
 impl Namespace {
     /// Reads the log at `path`. A missing file is an empty store.
-    fn open(path: PathBuf) -> io::Result<Self> {
+    fn open(path: PathBuf, strict: bool) -> io::Result<Self> {
         let bytes = match fs::read(&path) {
             Ok(bytes) => bytes,
             Err(err) if err.kind() == io::ErrorKind::NotFound => Vec::new(),
@@ -301,6 +327,12 @@ impl Namespace {
             .sum();
         let repair = good_len != bytes.len();
         if repair {
+            if strict {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "damaged KVP log",
+                ));
+            }
             warn!(
                 "{} has a damaged tail after {good_len} bytes; it will be rewritten",
                 path.display()

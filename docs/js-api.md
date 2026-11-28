@@ -283,7 +283,7 @@ All core utility, command, convar, resource, and KVP functions match
   `GetNumPlayerIdentifiers`, `GetPlayerIdentifier`,
   `GetPlayerIdentifierByType`, `GetNumPlayerTokens`, `GetPlayerToken`,
   `GetPlayerGuid`, `GetPlayerTimeOnline`, `GetPlayerFromIndex`, `GetHostId`
-  (these return `undefined` for nil), `DropPlayer`, `IsAceAllowed`,
+  (these return `undefined` for nil), `DropPlayer`, `TempBanPlayer(player, reason)`, `IsAceAllowed`,
   `IsPlayerAceAllowed`, `IsPrincipalAceAllowed`.
 - **Client identity & pool:** `PlayerId()` (`0`), `GetPlayerServerId`,
   `PlayerPedId`, `GetGamePool`, `IsDuplicityVersion()`.
@@ -314,6 +314,10 @@ All core utility, command, convar, resource, and KVP functions match
 - **HTTP (server):**
   - `PerformHttpRequest(url, cb, method, data, headers, options)`
   - `SetHttpHandler((req, res) => { ... })`: `req` exposes `address` (the client IP string, honoring `sv_proxyIPRanges`), `method`, `path`, `query`, `headers`, `setDataHandler((body) => { ... })`, and `setCancelHandler(() => { ... })` (called if the client disconnects or the request times out before `res.send` completes); `res` exposes `writeHead(status, headers)`, `write(data)`, and `send(data)`.
+
+`TempBanPlayer(player, reason)` temporarily bans the player's `license` for
+`sixm_tempBanSeconds` and disconnects them after the current call. The calling
+resource needs `command.ban`. See [server moderation](server.md#moderation).
 
 ## SQL (server only)
 

@@ -122,6 +122,7 @@ SHARED_API_SYMBOLS = [
     "GetNumPlayerTokens",
     "GetPlayerToken",
     "DropPlayer",
+    "TempBanPlayer",
     "DoesPlayerExist",
     "IsPlayerAceAllowed",
     "IsPrincipalAceAllowed",

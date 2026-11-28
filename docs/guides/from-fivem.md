@@ -453,6 +453,11 @@ and frame hitches. See
 [Built-in commands](../server.md#built-in-commands), and
 [Frame profiling](../server.md#frame-profiling).
 
+SixM's [moderation commands](../server.md#moderation) keep bans and allowlist
+entries in the server's moderation store. They key on the SixM `license`
+derived from the client certificate. Use `players` to get the current license
+when moving a moderation list from another server or identity system.
+
 ### 8. Inbound event and state bag rate limits
 
 - **Script & state bag token bucket (`sv_playerEventRateLimit`):** Each

@@ -312,7 +312,7 @@ equivalent / no effect / absent".
 | E2 | done | Gemini | `git log --grep "^E2:"` |
 | E3 | done | Codex | `git log --grep "^E3:"` |
 | E4 | done | Codex | `git log --grep "^E4:"` |
-| F1 | todo | | |
+| F1 | done | Codex | `git log --grep "^F1:"` |
 | F2 | todo | | |
 | F3 | todo | | |
 | F4 | todo | | |
@@ -508,3 +508,12 @@ what is next, anything surprising.
   client mirrors to receive entity ownership before writing state.
   [PR #29](https://github.com/SixM-labs/SixM/pull/29) is gated on Linux, Windows, and
   MySQL 8.4 CI. Next: `F1` on `feat/fivem-parity-f` from merged `main`.
+- 2026-11-28, Codex, `feat/fivem-parity-f`: Phase E merged as `5684c78`
+  after green Linux, Windows, and MySQL 8.4 CI on PR #29. `F1` adds persistent
+  bans and opt-in allowlisting keyed by the verified client license. It checks
+  moderation before dispatching `playerConnecting` and when admitting a
+  deferred connection. The new commands and ACE-gated Lua/JS `TempBanPlayer`
+  share the store and disconnect affected sessions. Loopback tests cover
+  bans, expiry, restarts, allowlists, damaged data, and native permissions.
+  The kick test also exposed a double poll of the client's reader task, which
+  is now joined exactly once. Next: `F2` (scheduled restarts).

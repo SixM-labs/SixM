@@ -20,7 +20,7 @@ const EXACT_FLOAT_LIMIT: f64 = 9_007_199_254_740_992.0;
 /// Installs `TriggerClientEvent`, `GetPlayers`, `GetNumPlayerIndices`, `DoesPlayerExist`,
 /// `GetPlayerName`, `GetPlayerPed`, `GetPlayerEndpoint`, the identifier functions,
 /// `GetPlayerGuid`, `GetPlayerTimeOnline`, `GetPlayerFromIndex`, `GetHostId`, `DropPlayer`,
-/// `IsAceAllowed`, `IsPlayerAceAllowed`, `IsPrincipalAceAllowed` and `Player`. Only server
+/// `TempBanPlayer`, `IsAceAllowed`, `IsPlayerAceAllowed`, `IsPrincipalAceAllowed` and `Player`. Only server
 /// runtimes call this.
 pub(crate) fn install(lua: &Lua, weak: &Weak<LuaRuntime>, globals: &Table) -> mlua::Result<()> {
     install_event_senders(lua, weak, globals)?;
@@ -84,6 +84,12 @@ pub(crate) fn install(lua: &Lua, weak: &Weak<LuaRuntime>, globals: &Table) -> ml
             Ok(())
         },
     )?;
+    let temp_ban_player = bind_fn(lua, weak, |rt, (player, reason): (LuaValue, String)| {
+        let id = player_id(&player).ok_or_else(|| invalid_player("TempBanPlayer"))?;
+        server(&*rt.host()?)?
+            .temp_ban_player(id, &reason, &rt.resource)
+            .map_err(lua_err)
+    })?;
     let player = bind_fn(lua, weak, |rt, (id,): (LuaValue,)| {
         let id = player_id(&id).ok_or_else(|| invalid_player("Player"))?;
         let object = rt.lua.create_table()?;
@@ -104,6 +110,7 @@ pub(crate) fn install(lua: &Lua, weak: &Weak<LuaRuntime>, globals: &Table) -> ml
         ("GetPlayerIdentifier", get_player_identifier),
         ("GetPlayerIdentifierByType", get_player_identifier_by_type),
         ("DropPlayer", drop_player),
+        ("TempBanPlayer", temp_ban_player),
         ("Player", player),
     ];
     for (name, function) in functions {

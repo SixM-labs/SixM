@@ -744,6 +744,11 @@ function GetPlayerToken(player, index) end
 ---@param reason? string
 function DropPlayer(player, reason) end
 
+--- Bans the player's license temporarily and disconnects them. Requires `command.ban`. (Server only)
+---@param player string|integer
+---@param reason string
+function TempBanPlayer(player, reason) end
+
 --- Returns whether `player` exists / is currently connected. (Server only)
 ---@param player integer | string
 ---@return boolean

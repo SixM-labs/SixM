@@ -756,6 +756,9 @@ declare function GetHostId(): string | undefined;
 declare function GetNumPlayerTokens(player: number | string): number;
 declare function GetPlayerToken(player: number | string, index: number): string | null;
 declare function DropPlayer(player: number | string, reason?: string): void;
+
+/** Bans the player's license temporarily and disconnects them. Requires `command.ban`. (Server only) */
+declare function TempBanPlayer(player: number | string, reason: string): void;
 declare function DoesPlayerExist(player: number | string): boolean;
 declare function IsPlayerAceAllowed(player: number | string, object: string): boolean;
 declare function IsPrincipalAceAllowed(principal: string, object: string): boolean;

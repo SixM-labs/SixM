@@ -16,6 +16,7 @@ mod filters;
 mod host_functions;
 mod http;
 mod manager;
+mod moderation;
 mod network;
 mod perf;
 mod profiler;

@@ -20,8 +20,9 @@ use sixm_js::JsRuntime;
 use sixm_kvp::KvpStore;
 use sixm_lua::LuaRuntime;
 use sixm_net::{
-    EntityStateUpdate, MAX_CONVAR_NAME_LEN, MAX_CONVAR_VALUE_LEN, MAX_EXPORT_NAME_LEN, MAX_EXPORTS,
-    MAX_METADATA, MAX_METADATA_KEY_LEN, MAX_METADATA_VALUE_LEN, PublishedResource, Traffic,
+    EntityStateUpdate, Fingerprint, MAX_CONVAR_NAME_LEN, MAX_CONVAR_VALUE_LEN, MAX_EXPORT_NAME_LEN,
+    MAX_EXPORTS, MAX_METADATA, MAX_METADATA_KEY_LEN, MAX_METADATA_VALUE_LEN, PublishedResource,
+    Traffic,
 };
 use sixm_resources::{Catalog, DependencyError, ResourceError, ScanIssue};
 use tracing::{debug, error, info, warn};
@@ -37,6 +38,7 @@ use crate::entities::{EntityStore, EntityUpdate};
 use crate::filters::ChannelFilters;
 use crate::host_functions::{HostFunctions, is_host};
 use crate::http::{Completion, HttpClient};
+use crate::moderation::Moderation;
 use crate::network::{DROP_SCRIPT, DropOrigin, Network};
 use crate::perf::{FrameHistory, ResourceMonitor, ResourceResmonStats};
 use crate::profiler::Profiler;
@@ -121,6 +123,7 @@ pub struct ResourceManager {
     catalog: RefCell<Catalog>,
     scanned: Cell<bool>,
     pub(crate) convars: RefCell<Convars>,
+    moderation: RefCell<Option<Result<Moderation, ScriptError>>>,
     /// Running resources in start order.
     running: RefCell<Vec<RunningResource>>,
     /// The running runtimes as one shared slice, rebuilt when `running` changes.
@@ -202,6 +205,7 @@ impl ResourceManager {
             catalog: RefCell::default(),
             scanned: Cell::new(false),
             convars: RefCell::new(Convars::new()),
+            moderation: RefCell::default(),
             running: RefCell::default(),
             snapshot: RefCell::new(Rc::from(Vec::new())),
             resource_snapshot: RefCell::new(Rc::from(Vec::new())),
@@ -553,7 +557,7 @@ impl ResourceManager {
             return Ok(());
         }
         let sql_tuning = Convars::is_sql_tuning(name);
-        if sql_tuning && kind != ConvarKind::Plain {
+        if (sql_tuning || Convars::is_moderation_setting(name)) && kind != ConvarKind::Plain {
             return Err(ScriptError::Runtime(format!("use set for {name}")));
         }
         let key = name.to_ascii_lowercase();
@@ -811,6 +815,62 @@ impl ResourceManager {
     /// shutdown.
     pub(crate) fn shutdown_kvp(&self) {
         if let Some(store) = self.kvp.borrow_mut().as_mut() {
+            store.shutdown();
+        }
+    }
+
+    pub(crate) fn initialize_moderation(&self) {
+        self.moderation.borrow_mut().get_or_insert_with(|| {
+            let path = self.convars.borrow().moderation_path();
+            Moderation::open(path).inspect_err(|err| error!("cannot open moderation store: {err}"))
+        });
+    }
+
+    pub(crate) fn with_moderation<T>(
+        &self,
+        action: impl FnOnce(&mut Moderation) -> Result<T, ScriptError>,
+    ) -> Result<T, ScriptError> {
+        self.initialize_moderation();
+        match self.moderation.borrow_mut().as_mut() {
+            Some(Ok(store)) => action(store),
+            _ => Err(ScriptError::Runtime(
+                "Moderation data is unavailable".to_owned(),
+            )),
+        }
+    }
+
+    pub(crate) fn moderation_denial(&self, fingerprint: Fingerprint) -> Option<String> {
+        match self.moderation.borrow().as_ref() {
+            Some(Ok(store)) => store
+                .denial(fingerprint, self.convars.borrow().allowlist_enabled())
+                .map(str::to_owned),
+            _ => Some("Moderation data is unavailable".to_owned()),
+        }
+    }
+
+    pub(crate) fn ban_license(
+        &self,
+        fingerprint: Fingerprint,
+        reason: &str,
+        author: &str,
+        duration: Option<std::time::Duration>,
+        origin: &DropOrigin,
+    ) -> Result<(), ScriptError> {
+        self.with_moderation(|store| {
+            let reason = store.ban(fingerprint, reason, author, duration)?;
+            self.drop_license(fingerprint, reason, origin);
+            Ok(())
+        })
+    }
+
+    pub(crate) fn flush_moderation(&self, now: Instant) {
+        if let Some(Ok(store)) = self.moderation.borrow_mut().as_mut() {
+            store.flush_due(now);
+        }
+    }
+
+    pub(crate) fn shutdown_moderation(&self) {
+        if let Some(Ok(store)) = self.moderation.borrow_mut().as_mut() {
             store.shutdown();
         }
     }
@@ -1722,6 +1782,33 @@ impl ServerHost for ResourceManager {
             code: DROP_SCRIPT,
         };
         self.queue_drop(player, reason, origin);
+    }
+
+    fn temp_ban_player(
+        &self,
+        player: u32,
+        reason: &str,
+        resource: &str,
+    ) -> Result<(), ScriptError> {
+        if !self.resource_may(resource, "command.ban") {
+            return Err(ScriptError::Runtime(
+                "TempBanPlayer requires command.ban".to_owned(),
+            ));
+        }
+        let fingerprint = self.player_fingerprint(player).ok_or_else(|| {
+            ScriptError::Runtime(format!("TempBanPlayer: unknown player {player}"))
+        })?;
+        let duration = self.convars.borrow().temp_ban_duration();
+        self.ban_license(
+            fingerprint,
+            reason,
+            &format!("resource.{resource}"),
+            Some(duration),
+            &DropOrigin {
+                resource: resource.to_owned(),
+                code: DROP_SCRIPT,
+            },
+        )
     }
 
     fn is_ace_allowed(&self, principal: &str, object: &str) -> bool {

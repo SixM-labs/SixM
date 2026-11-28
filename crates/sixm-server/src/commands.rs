@@ -9,20 +9,21 @@
 
 use std::net::SocketAddr;
 use std::path::Path;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use std::{fs, io};
 
 use sixm_core::{
     ClientTarget, ConvarKind, EventSource, Host, ResourceDirectory, ResourceName, ResourceState,
-    Value, normalize_resource_path,
+    ScriptError, Value, normalize_resource_path,
 };
 use tracing::{debug, error, info, warn};
 
 use crate::access::Permission;
 use crate::config::tokenize;
-use crate::convars::{Convars, ENDPOINT, MYSQL_CONNECTION_STRING};
+use crate::convars::{Convars, ENDPOINT, MAX_BAN_SECONDS, MYSQL_CONNECTION_STRING};
 use crate::filters::ChannelAction;
 use crate::manager::{ManagerError, ResourceManager};
+use crate::moderation::parse_license;
 use crate::network::{DROP_SCRIPT, DROP_SERVER, DropOrigin};
 use crate::perf::{format_kib, format_millis, per_second};
 
@@ -32,10 +33,14 @@ const MAX_EXEC_DEPTH: usize = 16;
 const MAX_QUEUED_COMMANDS: usize = 1000;
 
 /// Built-in command names, as listed by `help` and `cmdlist`.
-pub(crate) const BUILT_IN: [&str; 37] = [
+pub(crate) const BUILT_IN: [&str; 42] = [
     "add_ace",
     "add_convar_permission",
     "add_principal",
+    "allowlist_add",
+    "allowlist_remove",
+    "ban",
+    "banlist",
     "clientkick",
     "cmdlist",
     "con_addchannelfilter",
@@ -69,6 +74,7 @@ pub(crate) const BUILT_IN: [&str; 37] = [
     "status",
     "stop",
     "test_ace",
+    "unban",
     "watch_resources",
 ];
 
@@ -191,6 +197,11 @@ pub(crate) fn run_words(
         "players" => players(manager),
         "status" => status(manager, args),
         "clientkick" => clientkick(manager, args, &context.source),
+        "ban" => report_moderation("ban", ban(manager, args, &context.source)),
+        "unban" | "allowlist_add" | "allowlist_remove" => {
+            report_moderation(&lower, update_moderation_list(manager, args, &lower));
+        }
+        "banlist" => report_moderation("banlist", banlist(manager, args)),
         "say" => say(manager, args, &context.source),
         "cmdlist" => cmdlist(manager, args),
         "con_addchannelfilter" => con_add_channel_filter(manager, args),
@@ -545,6 +556,123 @@ fn clientkick(manager: &ResourceManager, args: &[String], source: &CommandSource
     };
     manager.queue_drop(id, &reason, origin);
     info!("kicking player {id}: {reason}");
+}
+
+fn report_moderation(command: &str, result: Result<(), ScriptError>) {
+    if let Err(err) = result {
+        warn!("{command}: {err}");
+    }
+}
+
+fn ban(
+    manager: &ResourceManager,
+    args: &[String],
+    source: &CommandSource,
+) -> Result<(), ScriptError> {
+    let usage =
+        || ScriptError::Runtime("usage: ban <id|license> [--for <seconds>] [reason]".to_owned());
+    let (target, rest) = args.split_first().ok_or_else(usage)?;
+    let fingerprint = if let Ok(id) = target.parse::<u32>() {
+        manager
+            .player_fingerprint(id)
+            .ok_or_else(|| ScriptError::Runtime(format!("unknown player {id}")))?
+    } else {
+        parse_license(target)?
+    };
+    let (duration, reason) = if let [flag, rest @ ..] = rest
+        && flag == "--for"
+    {
+        let (seconds, reason) = rest.split_first().ok_or_else(usage)?;
+        let seconds = seconds
+            .parse::<u64>()
+            .ok()
+            .filter(|seconds| (1..=MAX_BAN_SECONDS).contains(seconds))
+            .ok_or_else(|| {
+                ScriptError::Runtime(format!(
+                    "ban duration must be 1 to {MAX_BAN_SECONDS} seconds"
+                ))
+            })?;
+        (Some(Duration::from_secs(seconds)), reason)
+    } else {
+        (None, rest)
+    };
+    let (author, origin) = match source {
+        CommandSource::Console => (
+            "console".to_owned(),
+            DropOrigin {
+                resource: String::new(),
+                code: DROP_SERVER,
+            },
+        ),
+        CommandSource::Player(id) => {
+            let author = manager.player_fingerprint(*id).map_or_else(
+                || format!("player.{id}"),
+                |fingerprint| format!("identifier.license:{fingerprint}"),
+            );
+            (
+                author,
+                DropOrigin {
+                    resource: String::new(),
+                    code: DROP_SERVER,
+                },
+            )
+        }
+        CommandSource::Resource(name) => (
+            format!("resource.{name}"),
+            DropOrigin {
+                resource: name.to_string(),
+                code: DROP_SCRIPT,
+            },
+        ),
+    };
+    manager.ban_license(fingerprint, &reason.join(" "), &author, duration, &origin)?;
+    info!("banned license:{fingerprint} (author={author})");
+    Ok(())
+}
+
+fn update_moderation_list(
+    manager: &ResourceManager,
+    args: &[String],
+    command: &str,
+) -> Result<(), ScriptError> {
+    let [license] = args else {
+        return Err(ScriptError::Runtime(format!("usage: {command} <license>")));
+    };
+    let fingerprint = parse_license(license)?;
+    let changed = manager.with_moderation(|store| match command {
+        "unban" => Ok(store.unban(fingerprint)),
+        "allowlist_add" => store.allowlist_add(fingerprint),
+        "allowlist_remove" => Ok(store.allowlist_remove(fingerprint)),
+        _ => unreachable!("known moderation list command"),
+    })?;
+    if changed {
+        info!("{command}: updated license:{fingerprint}");
+    } else {
+        info!("{command}: no change for license:{fingerprint}");
+    }
+    Ok(())
+}
+
+fn banlist(manager: &ResourceManager, args: &[String]) -> Result<(), ScriptError> {
+    if !args.is_empty() {
+        return Err(ScriptError::Runtime("usage: banlist".to_owned()));
+    }
+    manager.with_moderation(|store| {
+        let bans = store.active_bans();
+        if bans.is_empty() {
+            info!("no active bans");
+        }
+        for (fingerprint, ban) in bans {
+            let expiry = ban
+                .expires_at_ms
+                .map_or_else(|| "permanent".to_owned(), |epoch| epoch.to_string());
+            info!(
+                "license:{fingerprint} author={} expires={expiry} reason={}",
+                ban.author, ban.reason
+            );
+        }
+        Ok(())
+    })
 }
 
 /// `say <text>`: sends a chat message as `Console` or the calling player.
@@ -1158,7 +1286,6 @@ mod tests {
 
     #[test]
     fn built_in_list_is_sorted_and_unique() {
-        assert_eq!(BUILT_IN.len(), 37);
         assert!(BUILT_IN.windows(2).all(|pair| pair[0] < pair[1]));
     }
 }

@@ -9,6 +9,9 @@ may change the protocol and the API.
 
 ### Added
 
+- Persistent license bans and optional allowlist enforcement before
+  `playerConnecting`, with moderation commands and `TempBanPlayer` in Lua and
+  JavaScript.
 - Bundled `[system]/oxmysql` resource with asynchronous MySQL, MariaDB, and
   SQLite access, Lua and JavaScript SQL bridge natives, the Lua `MySQL` library,
   and `mysql-async` / `ghmattimysql` aliases. Lua `Await` accepts thenables
