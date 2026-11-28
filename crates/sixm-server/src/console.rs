@@ -17,6 +17,17 @@ use crate::server::Input;
 ///
 /// Returns an error if the thread cannot be created.
 pub fn spawn_stdin_reader(sink: Sender<Input>) -> io::Result<JoinHandle<()>> {
+    spawn_stdin_reader_with(move |line| sink.send(Input::Line(line)).is_ok())
+}
+
+/// Starts a console reader whose destination can be replaced during a restart.
+/// Return `false` from `send` to stop reading.
+///
+/// # Errors
+/// Returns an error if the thread cannot be created.
+pub fn spawn_stdin_reader_with(
+    mut send: impl FnMut(String) -> bool + Send + 'static,
+) -> io::Result<JoinHandle<()>> {
     thread::Builder::new()
         .name("console".to_owned())
         .spawn(move || {
@@ -28,7 +39,7 @@ pub fn spawn_stdin_reader(sink: Sender<Input>) -> io::Result<JoinHandle<()>> {
                         break;
                     }
                 };
-                if sink.send(Input::Line(line)).is_err() {
+                if !send(line) {
                     break;
                 }
             }

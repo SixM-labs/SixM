@@ -76,12 +76,13 @@ const SQL_TUNING_CONVARS: [&str; 5] = [
 const MODERATION_PATH: &str = "sixm_moderationpath";
 const ALLOWLIST_ENABLED: &str = "sv_allowlistenabled";
 const TEMP_BAN_SECONDS: &str = "sixm_tempbanseconds";
+pub(crate) const RESTART_INTERVAL_MINUTES: &str = "sixm_restartIntervalMinutes";
 const MODERATION_CONVARS: [&str; 3] = [MODERATION_PATH, ALLOWLIST_ENABLED, TEMP_BAN_SECONDS];
 pub(crate) const MAX_BAN_SECONDS: u64 = 30 * 24 * 60 * 60;
 
 /// Security-critical and bootstrap convars writable only from the server
 /// console or `server.cfg`.
-const CONSOLE_ONLY_CONVARS: [&str; 18] = [
+const CONSOLE_ONLY_CONVARS: [&str; 19] = [
     RCON_PASSWORD,
     HTTP_ALLOW_PRIVATE,
     HTTP_ENABLED,
@@ -100,6 +101,7 @@ const CONSOLE_ONLY_CONVARS: [&str; 18] = [
     PROMETHEUS_BASIC_AUTH_USER,
     PROMETHEUS_BASIC_AUTH_PASSWORD,
     MYSQL_CONNECTION_STRING,
+    RESTART_INTERVAL_MINUTES,
 ];
 /// Convar naming how many seconds a resource's HTTP handler may take to
 /// complete its response.
@@ -274,6 +276,7 @@ impl Convars {
         convars.set(MODERATION_PATH, "cache/moderation", ConvarKind::Plain);
         convars.set(ALLOWLIST_ENABLED, "false", ConvarKind::Plain);
         convars.set(TEMP_BAN_SECONDS, "3600", ConvarKind::Plain);
+        convars.set(RESTART_INTERVAL_MINUTES, "0", ConvarKind::Plain);
         convars
     }
 
@@ -311,6 +314,15 @@ impl Convars {
         MODERATION_CONVARS
             .iter()
             .any(|setting| name.eq_ignore_ascii_case(setting))
+    }
+
+    /// Configured periodic restart interval, clamped to seven days.
+    pub(crate) fn restart_interval_minutes(&self) -> u64 {
+        self.get(RESTART_INTERVAL_MINUTES)
+            .and_then(|value| value.parse::<i64>().ok())
+            .unwrap_or(0)
+            .clamp(0, 10_080)
+            .unsigned_abs()
     }
 
     pub(crate) fn moderation_path(&self) -> PathBuf {
@@ -793,6 +805,21 @@ fn encode_base64(input: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restart_interval_defaults_clamps_and_is_console_only() {
+        let mut convars = Convars::new();
+        assert_eq!(convars.restart_interval_minutes(), 0);
+        assert!(Convars::is_console_only(RESTART_INTERVAL_MINUTES));
+        assert_eq!(
+            convars.kind(RESTART_INTERVAL_MINUTES),
+            Some(ConvarKind::Plain)
+        );
+        for (value, expected) in [("5", 5), ("-1", 0), ("20000", 10_080), ("bad", 0)] {
+            convars.set(RESTART_INTERVAL_MINUTES, value, ConvarKind::Plain);
+            assert_eq!(convars.restart_interval_minutes(), expected, "{value}");
+        }
+    }
 
     #[test]
     fn http_workers_default_clamp_and_fall_back() {

@@ -6,7 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 
@@ -32,7 +32,7 @@ use crate::buckets::BucketSettings;
 use crate::commands::CommandSource;
 use crate::convars::{
     Convars, KVP_PATH, MYSQL_CONNECTION_STRING, PROMETHEUS_BASIC_AUTH_PASSWORD, PROXY_IP_RANGES,
-    RCON_PASSWORD,
+    RCON_PASSWORD, RESTART_INTERVAL_MINUTES,
 };
 use crate::entities::{EntityStore, EntityUpdate};
 use crate::filters::ChannelFilters;
@@ -43,6 +43,7 @@ use crate::network::{DROP_SCRIPT, DropOrigin, Network};
 use crate::perf::{FrameHistory, ResourceMonitor, ResourceResmonStats};
 use crate::profiler::Profiler;
 use crate::resource_files::{FileHashes, listing};
+use crate::restart::{RestartScheduler, Tick as RestartTick};
 use crate::scope::Scopes;
 use crate::sql::{Request as SqlRequest, SqlService};
 use crate::state::StateStore;
@@ -138,6 +139,8 @@ pub struct ResourceManager {
     /// current call, each with the source that queued it.
     queued: RefCell<VecDeque<(String, CommandSource)>>,
     quit: Cell<bool>,
+    restart: Cell<bool>,
+    pub(crate) restart_scheduler: RefCell<RestartScheduler>,
     /// The listening socket, connected players and pending kicks.
     pub(crate) network: Network,
     /// State bags and their keys.
@@ -213,6 +216,8 @@ impl ResourceManager {
             commands: RefCell::default(),
             queued: RefCell::default(),
             quit: Cell::new(false),
+            restart: Cell::new(false),
+            restart_scheduler: RefCell::new(RestartScheduler::default()),
             network: Network::default(),
             state: RefCell::default(),
             entities: RefCell::default(),
@@ -557,7 +562,10 @@ impl ResourceManager {
             return Ok(());
         }
         let sql_tuning = Convars::is_sql_tuning(name);
-        if (sql_tuning || Convars::is_moderation_setting(name)) && kind != ConvarKind::Plain {
+        let restart_setting = name.eq_ignore_ascii_case(RESTART_INTERVAL_MINUTES);
+        if kind != ConvarKind::Plain
+            && (sql_tuning || restart_setting || Convars::is_moderation_setting(name))
+        {
             return Err(ScriptError::Runtime(format!("use set for {name}")));
         }
         let key = name.to_ascii_lowercase();
@@ -569,8 +577,18 @@ impl ResourceManager {
         if kind == ConvarKind::Replicated {
             check_replicated(name, value)?;
         }
+        let previous_restart_interval =
+            restart_setting.then(|| self.convars.borrow().restart_interval_minutes());
         let previous_value = self.convars.borrow().get(name).map(str::to_owned);
         let previous = self.convars.borrow_mut().set(name, value, kind);
+        if let Some(previous_minutes) = previous_restart_interval {
+            let minutes = self.convars.borrow().restart_interval_minutes();
+            if previous_minutes != minutes {
+                self.restart_scheduler
+                    .borrow_mut()
+                    .set_interval(Duration::from_secs(minutes * 60), Instant::now());
+            }
+        }
         if sql_tuning {
             self.sql.set_limits(self.convars.borrow().sql_limits());
         }
@@ -637,7 +655,29 @@ impl ResourceManager {
 
     /// Asks the server loop to stop after the current command.
     pub fn request_quit(&self) {
+        self.restart.set(false);
         self.quit.set(true);
+    }
+
+    /// Requests graceful shutdown after an automatic or scheduled restart.
+    pub(crate) fn request_restart(&self) {
+        if !self.quit.get() {
+            self.restart.set(true);
+        }
+    }
+
+    /// Whether graceful shutdown was requested by the restart scheduler.
+    pub(crate) fn restart_requested(&self) -> bool {
+        self.restart.get() && !self.quit.get()
+    }
+
+    /// Advances the restart schedule and returns the action due at `now`.
+    pub(crate) fn tick_restart(&self, now: Instant) -> RestartTick {
+        if self.quit_requested() {
+            RestartTick::None
+        } else {
+            self.restart_scheduler.borrow_mut().tick(now)
+        }
     }
 
     /// Whether a quit was requested.
@@ -853,7 +893,7 @@ impl ResourceManager {
         fingerprint: Fingerprint,
         reason: &str,
         author: &str,
-        duration: Option<std::time::Duration>,
+        duration: Option<Duration>,
         origin: &DropOrigin,
     ) -> Result<(), ScriptError> {
         self.with_moderation(|store| {
@@ -1768,7 +1808,7 @@ impl ServerHost for ResourceManager {
         self.player_details(player)
     }
 
-    fn player_ping(&self, player: u32) -> Option<std::time::Duration> {
+    fn player_ping(&self, player: u32) -> Option<Duration> {
         self.player_round_trip(player)
     }
 
@@ -1987,7 +2027,7 @@ impl ServerHost for ResourceManager {
         self.entities.borrow_mut().set_script(entity, script);
     }
 
-    fn player_last_msg(&self, player: u32) -> Option<std::time::Duration> {
+    fn player_last_msg(&self, player: u32) -> Option<Duration> {
         self.player_last_message(player)
     }
 
@@ -1995,7 +2035,7 @@ impl ServerHost for ResourceManager {
         self.player_tokens_of(player)
     }
 
-    fn player_time_online(&self, player: u32) -> Option<std::time::Duration> {
+    fn player_time_online(&self, player: u32) -> Option<Duration> {
         self.player_online_for(player)
     }
 

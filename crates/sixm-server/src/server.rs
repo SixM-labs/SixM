@@ -13,6 +13,7 @@ use crate::commands::{self, CommandContext, CommandSource};
 use crate::filters::ChannelFilters;
 use crate::manager::ResourceManager;
 use crate::perf::format_millis;
+use crate::restart::Tick as RestartTick;
 
 /// Input for the server loop.
 #[derive(Debug)]
@@ -106,6 +107,16 @@ impl Server {
         self.manager.flush_kvp_due(now);
         self.manager.flush_moderation(now);
         self.manager.tick_heartbeat(now);
+        match self.manager.tick_restart(now) {
+            RestartTick::None => {}
+            RestartTick::Announce(seconds) => {
+                commands::announce_restart(&self.manager, Some(seconds));
+            }
+            RestartTick::Restart => {
+                commands::announce_restart(&self.manager, None);
+                self.manager.request_restart();
+            }
+        }
         let elapsed = started.elapsed();
         self.manager.frames.borrow_mut().record(elapsed);
         let threshold_ms = self.manager.convars.borrow().hitch_warning_ms();
@@ -158,8 +169,14 @@ impl Server {
         }
     }
 
-    /// Starts the network, then runs the console and the frame loop until a
-    /// quit is requested, then stops every resource and the network.
+    /// Whether the server is stopping because its restart deadline elapsed.
+    /// An explicit `quit` request takes precedence and returns `false`.
+    pub fn restart_requested(&self) -> bool {
+        self.manager.restart_requested()
+    }
+
+    /// Starts the network, then runs the console and frame loop until a quit
+    /// or restart is requested, then stops every resource and the network.
     ///
     /// `sender` is the sending end of `input`. The network needs its own clone,
     /// so that network events wake the loop at once. If the network cannot
@@ -183,7 +200,7 @@ impl Server {
         }
         let mut next_frame = Instant::now();
         let mut input_open = true;
-        while !self.manager.quit_requested() {
+        while !self.manager.quit_requested() && !self.manager.restart_requested() {
             let now = Instant::now();
             if now >= next_frame {
                 next_frame = advance(next_frame, now, frame_period(self.manager.tick_rate()));

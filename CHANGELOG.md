@@ -9,6 +9,8 @@ may change the protocol and the API.
 
 ### Added
 
+- Scheduled server restarts with countdowns through `chat`, console controls,
+  and an optional interval that is reapplied on startup.
 - Persistent license bans and optional allowlist enforcement before
   `playerConnecting`, with moderation commands and `TempBanPlayer` in Lua and
   JavaScript.

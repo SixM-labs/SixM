@@ -135,6 +135,9 @@ same name is never reached.
 | `con_removeChannelFilter <channel>` | Removes the console channel filter matching `<channel>` (case-insensitive). |
 | `help` | Lists the built-in commands and the script commands. Restricted commands are marked. |
 | `quit [reason]` | Asks the server to stop. The reason is written to the log. |
+| `schedule_restart <seconds>` | Schedules a server restart in 1 to 604800 seconds, replacing any pending restart. |
+| `cancel_restart` | Cancels the pending server restart. |
+| `restart_status` | Shows the time remaining until the next server restart. |
 | `add_ace <principal> <object> <allow\|deny>` | Sets the entry of a principal for an object. An earlier entry for the same pair is replaced. See [Permissions](#permissions). |
 | `remove_ace <principal> <object> <allow\|deny>` | Removes that entry, if it has that permission. |
 | `add_principal <child> <parent>` | Makes `child` inherit from `parent`. |
@@ -309,6 +312,7 @@ Convar names are case-insensitive. Scripts read them with `GetConvar` and
 | `sixm_moderationPath` | `cache/moderation` | Console-only. Folder for bans and allowlist entries, selected when the moderation store opens. |
 | `sv_allowlistEnabled` | `false` | Console-only. `true` or `1` admits only licenses on the allowlist. |
 | `sixm_tempBanSeconds` | `3600` | Console-only. Duration of `TempBanPlayer` bans, clamped to 1 to 2592000 seconds. |
+| `sixm_restartIntervalMinutes` | `0` | Console-only. Schedules a restart after this many minutes, clamped to 0 to 10080. `0` disables the schedule. |
 
 Any other convar can be set with `set`, `sets` or `setr`, or with the Lua
 setters, and read by scripts. Script convar writes (`SetConvar*`) are bounded to
@@ -319,8 +323,8 @@ setters, and read by scripts. Script convar writes (`SetConvar*`) are bounded to
 `sv_metricsEnabled`, `sv_adminUiEnabled`, `sv_masterUrl`,
 `sv_heartbeatInterval`, `sv_stateBagStrictMode`, `sv_proxyIPRanges`,
 `sv_prometheusBasicAuthUser`, `sv_prometheusBasicAuthPassword`, and the SQL
-and moderation settings above) cannot be modified by scripts or remote players.
-Use `set` for the SQL and moderation settings.
+moderation, and restart settings above) cannot be modified by scripts or remote
+players. Use `set` for these settings.
 
 ### Kinds of convar
 
@@ -534,6 +538,21 @@ author.
   with a burst of `2×` the limit = `120`; `0` disables). Events exceeding the
   bucket are dropped and logged with a rate-limited warning (at most once every
   5 seconds per player).
+
+## Scheduled restarts
+
+Use `schedule_restart <seconds>` from the server console or RCON for a one-time
+restart. For repeated restarts, set `sixm_restartIntervalMinutes` in `server.cfg`
+or in the startup arguments. Changing the interval or scheduling a one-time
+restart replaces the current deadline. `cancel_restart` clears the current
+deadline and `restart_status` reports it.
+
+The server announces the remaining time through the `chat` resource as the
+deadline approaches. When `chat` is stopped, countdowns go to the server log.
+The server shuts down resources, flushes persistent data, and closes connections
+before starting a fresh session in the same process. It replays its original
+startup commands, including `exec server.cfg` if it was selected at startup.
+Using `quit` or Ctrl+C stops the process.
 
 ## Quitting
 

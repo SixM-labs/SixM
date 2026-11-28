@@ -313,7 +313,7 @@ equivalent / no effect / absent".
 | E3 | done | Codex | `git log --grep "^E3:"` |
 | E4 | done | Codex | `git log --grep "^E4:"` |
 | F1 | done | Codex | `git log --grep "^F1:"` |
-| F2 | todo | | |
+| F2 | done | Codex | `git log --grep "^F2:"` |
 | F3 | todo | | |
 | F4 | todo | | |
 | G1 | done | Gemini | `git log --grep "^G1:"` |
@@ -517,3 +517,9 @@ what is next, anything surprising.
   bans, expiry, restarts, allowlists, damaged data, and native permissions.
   The kick test also exposed a double poll of the client's reader task, which
   is now joined exactly once. Next: `F2` (scheduled restarts).
+- 2026-11-28, Codex, `feat/fivem-parity-f`: `F2` adds monotonic restart
+  scheduling with a startup interval, command overrides, and countdowns via
+  the chat contract. The executable stops resources and listeners, replays
+  startup configuration, and moves console input to a fresh server. Tests
+  cover countdown timing and run the executable through a restart and quit.
+  Next: `F3` (`/admin` moderation and log viewer).

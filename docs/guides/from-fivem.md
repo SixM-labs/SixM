@@ -457,6 +457,9 @@ SixM's [moderation commands](../server.md#moderation) keep bans and allowlist
 entries in the server's moderation store. They key on the SixM `license`
 derived from the client certificate. Use `players` to get the current license
 when moving a moderation list from another server or identity system.
+The `schedule_restart`, `cancel_restart`, and `restart_status` commands and
+`sixm_restartIntervalMinutes` convar provide [scheduled restarts](../server.md#scheduled-restarts)
+with countdowns through `chat`.
 
 ### 8. Inbound event and state bag rate limits
 

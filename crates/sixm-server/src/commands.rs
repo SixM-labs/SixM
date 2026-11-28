@@ -33,7 +33,7 @@ const MAX_EXEC_DEPTH: usize = 16;
 const MAX_QUEUED_COMMANDS: usize = 1000;
 
 /// Built-in command names, as listed by `help` and `cmdlist`.
-pub(crate) const BUILT_IN: [&str; 42] = [
+pub(crate) const BUILT_IN: [&str; 45] = [
     "add_ace",
     "add_convar_permission",
     "add_principal",
@@ -41,6 +41,7 @@ pub(crate) const BUILT_IN: [&str; 42] = [
     "allowlist_remove",
     "ban",
     "banlist",
+    "cancel_restart",
     "clientkick",
     "cmdlist",
     "con_addchannelfilter",
@@ -65,7 +66,9 @@ pub(crate) const BUILT_IN: [&str; 42] = [
     "remove_principal",
     "resmon",
     "restart",
+    "restart_status",
     "say",
+    "schedule_restart",
     "set",
     "setr",
     "sets",
@@ -203,6 +206,9 @@ pub(crate) fn run_words(
         }
         "banlist" => report_moderation("banlist", banlist(manager, args)),
         "say" => say(manager, args, &context.source),
+        "schedule_restart" => schedule_restart(manager, args),
+        "cancel_restart" => cancel_restart(manager, args),
+        "restart_status" => restart_status(manager, args),
         "cmdlist" => cmdlist(manager, args),
         "con_addchannelfilter" => con_add_channel_filter(manager, args),
         "con_channelfilters" => con_channel_filters(manager, args),
@@ -697,13 +703,25 @@ fn say(manager: &ResourceManager, args: &[String], source: &CommandSource) {
             (i64::from(*id), clean_control_chars(&details.name))
         }
     };
+    broadcast_chat(manager, player, &author, message, "say");
+}
+
+/// Sends a cancelable `chatMessage`, then the stock chat event when chat runs.
+/// The log line remains the fallback for servers without the chat resource.
+fn broadcast_chat(
+    manager: &ResourceManager,
+    player: i64,
+    author: &str,
+    message: &str,
+    label: &str,
+) {
     if manager.resource_state("chat") == ResourceState::Started {
         let canceled = manager.dispatch(
             "chatMessage",
             EventSource::Local,
             &[
                 Value::Int(player),
-                Value::from(author.as_str()),
+                Value::from(author),
                 Value::from(message),
             ],
         );
@@ -713,15 +731,76 @@ fn say(manager: &ResourceManager, args: &[String], source: &CommandSource) {
         info!("{author}: {message}");
         let payload = Value::Map(vec![(
             Value::from("args"),
-            Value::Array(vec![Value::from(author.as_str()), Value::from(message)]),
+            Value::Array(vec![Value::from(author), Value::from(message)]),
         )]);
         if let Err(err) =
             manager.send_client_event("chat:addMessage", ClientTarget::All, &[payload])
         {
-            warn!("say: failed to broadcast chat:addMessage: {err}");
+            warn!("{label}: failed to broadcast chat:addMessage: {err}");
         }
     } else {
         info!("{author}: {message}");
+    }
+}
+
+pub(crate) fn announce_restart(manager: &ResourceManager, remaining: Option<u64>) {
+    if let Some(seconds) = remaining {
+        let text = if seconds == 1 {
+            "Server restarting in 1 second".to_owned()
+        } else {
+            format!("Server restarting in {seconds} seconds")
+        };
+        broadcast_chat(manager, 0, "Server", &text, "restart");
+    } else {
+        broadcast_chat(manager, 0, "Server", "Server restarting now", "restart");
+    }
+}
+
+fn schedule_restart(manager: &ResourceManager, args: &[String]) {
+    let [seconds] = args else {
+        warn!("usage: schedule_restart <seconds> (1..=604800)");
+        return;
+    };
+    let Ok(seconds) = seconds.parse::<u64>() else {
+        warn!("schedule_restart: seconds must be in 1..=604800");
+        return;
+    };
+    if !(1..=604_800).contains(&seconds) {
+        warn!("schedule_restart: seconds must be in 1..=604800");
+        return;
+    }
+    manager
+        .restart_scheduler
+        .borrow_mut()
+        .schedule_override(seconds, Instant::now());
+    info!("Restart scheduled in {seconds} seconds");
+}
+
+fn cancel_restart(manager: &ResourceManager, args: &[String]) {
+    if !args.is_empty() {
+        warn!("usage: cancel_restart");
+        return;
+    }
+    manager.restart_scheduler.borrow_mut().cancel();
+    info!("Scheduled restart canceled");
+}
+
+fn restart_status(manager: &ResourceManager, args: &[String]) {
+    if !args.is_empty() {
+        warn!("usage: restart_status");
+        return;
+    }
+    let scheduler = manager.restart_scheduler.borrow();
+    if let Some(deadline) = scheduler.deadline() {
+        let remaining = deadline.saturating_duration_since(Instant::now()).as_secs();
+        let kind = if scheduler.is_override() {
+            "override"
+        } else {
+            "configured"
+        };
+        info!("Restart scheduled in {remaining} seconds ({kind})");
+    } else {
+        info!("No restart is scheduled");
     }
 }
 
